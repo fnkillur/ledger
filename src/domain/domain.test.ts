@@ -74,6 +74,23 @@ describe('parsePaymentNotification', () => {
     })
   })
 
+  it('외화로 온 해외승인은 원화 금액을 비우고 외화 금액과 가맹점을 남긴다', () => {
+    expect(parsePaymentNotification(notification('현대카드', '하치와레 님, 현대 대한항공060 해외승인 AUD 25.50 11/5 14:59 \nWOOLWORTHS SYDNEY'))).toMatchObject({
+      kind: '지출',
+      amount: 0,
+      foreign: { currency: 'AUD', amount: 25.5 },
+      merchant: 'WOOLWORTHS SYDNEY',
+    })
+  })
+
+  it('같은 시각의 해외승인도 외화 금액이 다르면 다른 결제다', () => {
+    const occurredAt = '2026-11-05T05:59:00.000Z'
+    expect(isSamePayment(
+      { kind: '지출', amount: 0, occurredAt, foreign: { currency: 'AUD', amount: 25.5 } },
+      { kind: '지출', amount: 0, occurredAt, foreign: { currency: 'AUD', amount: 12 } },
+    )).toBe(false)
+  })
+
   it('토스 알림은 카드 이름 옆의 가맹점을 읽고 잔액은 금액으로 보지 않는다', () => {
     expect(parsePaymentNotification(notification('토스', '3,500원 결제\n토스뱅크 체크카드 | 인터넷상거래_TOSS\n잔액 580,561원'))).toMatchObject({ amount: 3500, merchant: '인터넷상거래_TOSS' })
   })
@@ -214,33 +231,6 @@ describe('topMerchants', () => {
     )
 
     expect(result).toEqual([{ merchant: '쿠팡', count: 2, amount: 45000 }])
-  })
-})
-
-describe('frequentEntries', () => {
-  it('두 번 이상 쓴 가맹점을 자주 쓴 순으로, 가장 최근 금액·카테고리로 묶는다', async () => {
-    const { frequentEntries } = await import('./insights')
-    const result = frequentEntries(
-      [
-        transaction({ merchant: '스타벅스', amount: 6500, category: '카페·간식', occurredAt: '2026-10-22T01:00:00.000Z' }),
-        transaction({ merchant: '스타벅스', amount: 5000, category: '카페·간식', occurredAt: '2026-10-20T01:00:00.000Z' }),
-        transaction({ merchant: '스타벅스', amount: 7000, category: '카페·간식', occurredAt: '2026-10-18T01:00:00.000Z' }),
-        transaction({ merchant: 'GS25', amount: 3000, category: '편의점·마트·잡화', occurredAt: '2026-10-21T01:00:00.000Z' }),
-        transaction({ merchant: 'GS25', amount: 4200, category: '편의점·마트·잡화', occurredAt: '2026-10-19T01:00:00.000Z' }),
-        transaction({ merchant: '한 번 간 곳', amount: 9000, category: '식비' }),
-        transaction({ merchant: '무신사', amount: -89000, category: '쇼핑' }),
-        transaction({ merchant: '무신사', amount: -1000, category: '쇼핑' }),
-        transaction({ merchant: '월 합계', amount: 100000, source: '월합계' }),
-        transaction({ merchant: '월 합계', amount: 100000, source: '월합계' }),
-      ],
-      '지출',
-      5,
-    )
-
-    expect(result).toEqual([
-      { merchant: '스타벅스', amount: 6500, category: '카페·간식', scope: '공동' },
-      { merchant: 'GS25', amount: 3000, category: '편의점·마트·잡화', scope: '공동' },
-    ])
   })
 })
 

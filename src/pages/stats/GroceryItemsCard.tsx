@@ -33,7 +33,7 @@ const priceChangeLabel = (change: { difference: number; percent: number }) => {
   return '지난번과 같은 가격이에요'
 }
 
-// 영수증으로 기록한 식재료 품목을 모아, 이 기간에 무엇을 자주 샀는지와 품목별 가격 변화를 본다.
+// 영수증이나 직접 적은 식재료 품목을 모아, 이 기간에 무엇을 자주 샀는지와 품목별 가격 변화를 본다.
 function GroceryItemsCard({ purchases, allPurchases }: GroceryItemsCardProps) {
   const [sort, setSort] = useState<GrocerySort>('횟수순')
   const [isExpanded, setIsExpanded] = useState(false)
@@ -48,7 +48,7 @@ function GroceryItemsCard({ purchases, allPurchases }: GroceryItemsCardProps) {
     <section className="card">
       <h2 className="card-title">식재료 품목</h2>
       {ranking.length === 0 ? (
-        <p className="card-description">이 기간에는 영수증으로 기록한 식재료가 없어요.</p>
+        <p className="card-description">이 기간에는 품목을 적은 식재료 기록이 없어요.</p>
       ) : (
         <>
           <Segmented label="품목 정렬" options={GROCERY_SORTS} value={sort} onChange={setSort} />

@@ -1,4 +1,4 @@
-import { CameraIcon, CaretRightIcon, ChatCircleTextIcon, PencilSimpleLineIcon, PlusIcon, ReceiptIcon, type Icon } from '@phosphor-icons/react'
+import { CaretRightIcon, PencilSimpleLineIcon, PlusIcon, ReceiptIcon, type Icon } from '@phosphor-icons/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useBackHandler } from '../navigation/back'
@@ -9,8 +9,6 @@ type AddOption = { to: string; title: string; description: string; Glyph: Icon; 
 const ADD_OPTIONS: AddOption[] = [
   { to: '/tx/new', title: '직접 입력', description: '한 건씩 바로 기록', Glyph: PencilSimpleLineIcon, tone: 'blue' },
   { to: '/tx/new', title: '영수증으로 올리기', description: '품목을 읽어 카테고리별로 나눠 기록', Glyph: ReceiptIcon, tone: 'orange', picksPhoto: true },
-  { to: '/import', title: '카톡 알림 캡처', description: '카드사 알림톡 캡처로 여러 건 한꺼번에', Glyph: ChatCircleTextIcon, tone: 'yellow' },
-  { to: '/monthly', title: '토스 월 합계', description: '토스 캡처로 한 달 치 카테고리별 금액', Glyph: CameraIcon, tone: 'green' },
 ]
 
 // 기록하는 방법이 여러 가지라 + 버튼 하나에서 고르게 한다.

@@ -4,6 +4,9 @@ export type ReceiptItem = { name: string; amount: number; quantity?: number; cat
 export type ReceiptGroup = { category: string; amount: number; items: ReceiptItem[] }
 
 const MEMO_ITEM_COUNT = 3
+
+// 영수증의 '-1,000' 할인 줄은 묶음 금액에는 빼서 반영하지만, 산 품목은 아니라서 품목 목록에서는 뺀다.
+export const purchasedItems = <T extends { amount: number }>(items: T[]) => items.filter(item => item.amount > 0)
 // 장바구니 물가를 보려고 식재료 품목만 남긴다.
 export const GROCERY_CATEGORY = '식재료'
 
@@ -54,5 +57,28 @@ export const receiptPaidAt = (paidAt: string | undefined, fallback: string) => {
 
 export const receiptLinesOf = (group: ReceiptGroup): ReceiptLine[] =>
   group.category === GROCERY_CATEGORY
-    ? group.items.map(item => (item.quantity ? { name: item.name, amount: item.amount, quantity: item.quantity } : { name: item.name, amount: item.amount }))
+    ? purchasedItems(group.items).map(item => (item.quantity ? { name: item.name, amount: item.amount, quantity: item.quantity } : { name: item.name, amount: item.amount }))
     : []
+
+export type ItemDraft = { name: string; quantity: string; amount: string }
+
+export const emptyItemDraft = (): ItemDraft => ({ name: '', quantity: '1', amount: '' })
+
+// 결제 금액이 품목 합계보다 적으면 그 차이는 할인, 많으면 이름 없는 품목으로 둬서 합계가 결제 금액과 같게 연다.
+export const itemEditorOf = (lines: ReceiptLine[] | undefined, amount: number) => {
+  const items = purchasedItems(lines ?? []).map(line => ({ name: line.name, quantity: String(line.quantity ?? 1), amount: String(line.amount) }))
+  const gap = amount - items.reduce((sum, item) => sum + Number(item.amount), 0)
+  if (gap > 0) items.push({ name: '', quantity: '1', amount: String(gap) })
+  return { items: items.length > 0 ? items : [emptyItemDraft()], discount: gap < 0 ? -gap : 0 }
+}
+
+const toNumber = (text: string) => Number(text.replace(/[^\d]/g, ''))
+
+// 이름과 금액을 다 적은 줄만 품목으로 남긴다. 수량은 1개면 적지 않는다(영수증 품목과 같은 모양).
+export const itemLinesOf = (drafts: ItemDraft[]): ReceiptLine[] =>
+  drafts
+    .map(draft => ({ name: draft.name.trim(), amount: toNumber(draft.amount), quantity: Math.max(1, toNumber(draft.quantity) || 1) }))
+    .filter(line => line.name && line.amount > 0)
+    .map(line => (line.quantity > 1 ? line : { name: line.name, amount: line.amount }))
+
+export const itemSumOf = (drafts: ItemDraft[]) => drafts.reduce((sum, draft) => sum + toNumber(draft.amount), 0)

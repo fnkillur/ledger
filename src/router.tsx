@@ -6,7 +6,6 @@ import CycleEditPage from './pages/CycleEditPage'
 import CyclesPage from './pages/CyclesPage'
 import EditPage from './pages/EditPage'
 import RootLayout from './components/RootLayout'
-import ImportCapturePage from './pages/ImportCapturePage'
 import InboxPage from './pages/InboxPage'
 import ListPage from './pages/ListPage'
 import MonthlyPage from './pages/MonthlyPage'
@@ -37,7 +36,6 @@ export const router = createHashRouter([
       { path: '/cycles/:id', element: <CycleEditPage /> },
       { path: '/calendar/new', element: <CalendarEventPage /> },
       { path: '/calendar/event/:id', element: <CalendarEventPage /> },
-      { path: '/import', element: <ImportCapturePage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

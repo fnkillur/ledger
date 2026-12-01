@@ -1,3 +1,4 @@
+import { purchasedItems } from './receipt'
 import { quantityOf, unitPriceOf, type Transaction } from './types'
 
 export const GROCERY_SORTS = ['횟수순', '금액순'] as const
@@ -22,7 +23,7 @@ export const groceryPurchases = (transactions: Transaction[]): GroceryPurchase[]
   transactions
     .filter(transaction => !transaction.deleted && transaction.kind === '지출' && transaction.receiptItems?.length)
     .flatMap(transaction =>
-      transaction.receiptItems!.map(item => ({
+      purchasedItems(transaction.receiptItems!).map(item => ({
         key: itemKey(item.name),
         name: item.name,
         amount: item.amount,

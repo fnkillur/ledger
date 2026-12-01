@@ -2,7 +2,6 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useMemo } from 'react'
 import type { Anniversaries } from '../domain/anniversary'
 import { cycleState } from '../domain/cycle'
-import { frequentEntries } from '../domain/insights'
 import { displayName } from '../domain/nickname'
 import { DEFAULT_TARGET_RATIO } from '../domain/stats'
 import { isAggregate, UNCATEGORIZED, type Kind, type Person } from '../domain/types'
@@ -113,8 +112,8 @@ export function useRecentInputs(kind: Kind) {
         ),
       ]
       const merchants = [...new Set(ownRecords.map(transaction => transaction.merchant.trim()).filter(Boolean))]
-      return { categories, merchants, frequent: frequentEntries(ownRecords, kind, 8) }
-    }, [kind]) ?? { categories: [], merchants: [], frequent: [] }
+      return { categories, merchants }
+    }, [kind]) ?? { categories: [], merchants: [] }
   )
 }
 

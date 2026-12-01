@@ -61,10 +61,11 @@ const typeInto = async (label: string, value: string) => {
 }
 
 const pickCategory = async (name: string) => {
-  const findChip = () => [...container.querySelectorAll('[role="radiogroup"][aria-label="카테고리"] button')].find(chip => chip.textContent?.includes(name)) as HTMLButtonElement | undefined
-  // 저장소에서 내역을 읽어 와야 화면이 그려지므로, 카테고리가 보일 때까지 기다린다.
-  for (let attempt = 0; attempt < 20 && !container.querySelector('.category-chip'); attempt += 1) await wait()
-  if (!findChip()) await act(async () => (container.querySelector('.category-chip.is-more') as HTMLButtonElement).click())
+  const findChip = () => [...container.querySelectorAll('[aria-label="카테고리 고르기"] .category-chip')].find(chip => chip.textContent?.trim() === name) as HTMLButtonElement | undefined
+  // 저장소에서 내역을 읽어 와야 화면이 그려지므로, 카테고리 행이 보일 때까지 기다린다.
+  for (let attempt = 0; attempt < 20 && !container.querySelector('.category-row'); attempt += 1) await wait()
+  for (let attempt = 0; attempt < 20 && container.querySelector('.day-sheet-backdrop.is-closing'); attempt += 1) await wait()
+  if (!container.querySelector('[role="dialog"][aria-label="카테고리 고르기"]')) await act(async () => (container.querySelector('.category-row') as HTMLButtonElement).click())
   await act(async () => findChip()!.click())
   await wait()
 }
@@ -150,12 +151,91 @@ describe('식재료 영수증 품목', () => {
     expect(saved.find(item => item.category === '편의점·마트·잡화')?.receiptItems).toEqual([])
   })
 
-  it('품목이 남은 내역을 열면 품목과 금액을 보여 준다', async () => {
+  it('영수증의 할인 줄은 금액에는 반영하고 식재료 품목에서는 뺀다', async () => {
+    vi.mocked(analyzeReceipt).mockResolvedValue({
+      merchant: '롯데마트',
+      total: 4000,
+      items: [
+        { name: '호박고구마', amount: 3000, quantity: 1, category: '식재료' },
+        { name: '행사할인', amount: -1000, quantity: 1, category: '식재료' },
+        { name: '키친타월', amount: 2000, quantity: 1, category: '편의점·마트·잡화' },
+      ],
+    })
+    await renderAt({ pathname: '/tx/new', state: { receiptFile: new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' }) } })
+
+    await clickSave()
+
+    const grocery = (await db.transactions.toArray()).find(item => item.category === '식재료')
+    expect(grocery).toMatchObject({ amount: 2000, receiptItems: [{ name: '호박고구마', amount: 3000 }], memo: '호박고구마' })
+  })
+
+  it('품목이 남은 식재료 내역을 열면 품목을 고칠 수 있게 채워 둔다', async () => {
     await db.transactions.put(transaction({ receiptItems: [{ name: '호박고구마', amount: 3000 }, { name: '두부', amount: 2000 }] }))
     await renderAt('/tx/tx-1')
 
-    const items = [...container.querySelectorAll('.receipt-lines li')].map(item => item.textContent)
-    expect(items).toEqual(['호박고구마3,000원', '두부2,000원'])
+    const names = [...container.querySelectorAll<HTMLInputElement>('.item-editor-name')].map(input => input.value)
+    expect(names).toEqual(['호박고구마', '두부'])
+  })
+
+  it('식재료 외의 내역은 남은 품목을 읽기 전용으로 보여 준다', async () => {
+    await db.transactions.put(transaction({ category: '외식', receiptItems: [{ name: '김밥', amount: 3000 }] }))
+    await renderAt('/tx/tx-1')
+
+    expect([...container.querySelectorAll('.receipt-lines li')].map(item => item.textContent)).toEqual(['김밥3,000원'])
+  })
+})
+
+describe('식재료 품목 직접 입력', () => {
+  it('식재료를 고르면 위 금액·인원 칸을 없애고, 품목 칸 아래 합계가 금액이 된다', async () => {
+    await renderAt('/tx/new')
+    await pickCategory('식재료')
+
+    expect(container.querySelector('input[aria-label="금액"]')).toBeNull()
+    expect(container.querySelector('[aria-label="인원 늘리기"]')).toBeNull()
+    await typeInto('1번째 품목 이름', '두부')
+    await typeInto('1번째 품목 금액', '2000')
+    await act(async () => (container.querySelector('.item-editor-add') as HTMLButtonElement).click())
+    await typeInto('2번째 품목 이름', '계란')
+    await typeInto('2번째 품목 수량', '2')
+    await typeInto('2번째 품목 금액', '13,000')
+    expect(container.querySelector('.item-editor-total')?.getAttribute('aria-label')).toBe('합계 15,000원')
+    await clickSave()
+
+    const [saved] = await db.transactions.toArray()
+    expect(saved).toMatchObject({ category: '식재료', amount: 15000, receiptItems: [{ name: '두부', amount: 2000 }, { name: '계란', amount: 13000, quantity: 2 }] })
+  })
+
+  it('금액을 먼저 적고 식재료를 고르면 그 금액을 첫 품목으로 옮긴다', async () => {
+    await renderAt('/tx/new')
+    await typeInto('금액', '10000')
+    await pickCategory('식재료')
+
+    expect((container.querySelector('input[aria-label="1번째 품목 금액"]') as HTMLInputElement).value).toBe('10,000')
+    await typeInto('1번째 품목 이름', '장보기')
+    await clickSave()
+
+    const [saved] = await db.transactions.toArray()
+    expect(saved).toMatchObject({ amount: 10000, receiptItems: [{ name: '장보기', amount: 10000 }] })
+  })
+
+  it('할인이 반영된 영수증 식재료 내역을 열면 차이를 할인으로 채워, 그대로 저장해도 금액이 같다', async () => {
+    await db.transactions.put(transaction({ amount: 2000, receiptItems: [{ name: '호박고구마', amount: 3000 }] }))
+    await renderAt('/tx/tx-1')
+
+    expect((container.querySelector('input[aria-label="할인 금액"]') as HTMLInputElement).value).toBe('-1,000')
+    await clickSave()
+
+    expect(await db.transactions.get('tx-1')).toMatchObject({ amount: 2000, receiptItems: [{ name: '호박고구마', amount: 3000 }] })
+  })
+
+  it('식재료에서 다른 카테고리로 바꾸면 품목 합계를 금액 칸에 옮긴다', async () => {
+    await renderAt('/tx/new')
+    await pickCategory('식재료')
+    await typeInto('1번째 품목 이름', '두부')
+    await typeInto('1번째 품목 금액', '2000')
+    await pickCategory('외식')
+
+    expect((container.querySelector('input[aria-label="금액"]') as HTMLInputElement).value).toBe('2,000')
   })
 })
 
@@ -257,3 +337,41 @@ describe('공금·용돈', () => {
   })
 })
 
+
+describe('직접 입력 순서', () => {
+  it('직접 입력에는 알림 붙여넣기·영수증 올리기가 없다', async () => {
+    await renderAt('/tx/new')
+    expect(container.textContent).not.toContain('알림 붙여넣기')
+    expect(container.textContent).not.toContain('영수증 올리기')
+  })
+
+  it('새로 적을 때는 카테고리 시트부터 열고, 고르면 행에 보이고 눌러서 바꾼다', async () => {
+    await renderAt('/tx/new')
+    for (let attempt = 0; attempt < 20 && !container.querySelector('.category-row'); attempt += 1) await wait()
+    expect(container.querySelector('[role="dialog"][aria-label="카테고리 고르기"]')).not.toBeNull()
+
+    await pickCategory('외식')
+    for (let attempt = 0; attempt < 20 && container.querySelector('[role="dialog"][aria-label="카테고리 고르기"]'); attempt += 1) await wait()
+    expect(container.querySelector('[role="dialog"][aria-label="카테고리 고르기"]')).toBeNull()
+    expect(container.querySelector('.category-row')?.textContent).toContain('외식')
+
+    await pickCategory('배달')
+    expect(container.querySelector('.category-row')?.textContent).toContain('배달')
+  })
+
+  it('금액이 없으면 인원을 못 늘리고, 나누면 큰 숫자는 내 몫이고 저장은 결제 금액 그대로다', async () => {
+    await renderAt('/tx/new')
+    await pickCategory('외식')
+    const plus = () => container.querySelector('[aria-label="인원 늘리기"]') as HTMLButtonElement
+    expect(plus().disabled).toBe(true)
+
+    await typeInto('금액', '35000')
+    await act(async () => plus().click())
+    expect(container.querySelector('.tx-amount-total')?.getAttribute('aria-label')).toBe('내 몫 17,500원')
+    expect((container.querySelector('input[aria-label="결제 금액"]') as HTMLInputElement).value).toBe('35,000')
+    await clickSave()
+
+    const [saved] = await db.transactions.toArray()
+    expect(saved).toMatchObject({ amount: 35000, shareCount: 2 })
+  })
+})

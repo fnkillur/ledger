@@ -84,11 +84,11 @@ describe('식재료 품목 카드', () => {
     ])
   })
 
-  it('영수증 품목이 한 번도 없으면 카드를 숨기고, 이 기간에만 없으면 안내한다', async () => {
+  it('적은 품목이 한 번도 없으면 카드를 숨기고, 이 기간에만 없으면 안내한다', async () => {
     await render([], [])
     expect(container.querySelector('.card')).toBeNull()
 
     await render([], [LAST_MONTH])
-    expect(container.textContent).toContain('이 기간에는 영수증으로 기록한 식재료가 없어요.')
+    expect(container.textContent).toContain('이 기간에는 품목을 적은 식재료 기록이 없어요.')
   })
 })

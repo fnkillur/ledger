@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupReceipt, moveReceiptItem, receiptMemo, receiptPaidAt } from './receipt'
+import { groupReceipt, itemLinesOf, moveReceiptItem, receiptLinesOf, receiptMemo, receiptPaidAt } from './receipt'
 
 const items = [
   { name: '양파', amount: 3980, category: '식재료' },
@@ -63,5 +63,25 @@ describe('receiptPaidAt', () => {
     expect(receiptPaidAt('', fallback)).toBeNull()
     expect(receiptPaidAt(undefined, fallback)).toBeNull()
     expect(receiptPaidAt('2026-13-40T25:99', fallback)).toBeNull()
+  })
+})
+
+describe('receiptLinesOf', () => {
+  it('식재료 묶음의 할인 줄은 품목에서 뺀다', () => {
+    const [group] = groupReceipt([{ name: '두부', amount: 2000, category: '식재료' }, { name: '할인', amount: -500, category: '식재료' }], 1500)
+    expect(receiptLinesOf(group)).toEqual([{ name: '두부', amount: 2000 }])
+  })
+})
+
+describe('itemLinesOf', () => {
+  it('이름과 금액을 다 적은 줄만 남기고, 2개 이상일 때만 수량을 적는다', () => {
+    expect(
+      itemLinesOf([
+        { name: ' 두부 ', quantity: '1', amount: '2000' },
+        { name: '계란', quantity: '2', amount: '13,000' },
+        { name: '', quantity: '1', amount: '500' },
+        { name: '파', quantity: '', amount: '' },
+      ]),
+    ).toEqual([{ name: '두부', amount: 2000 }, { name: '계란', amount: 13000, quantity: 2 }])
   })
 })

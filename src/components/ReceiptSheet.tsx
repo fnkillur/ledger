@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { Link } from 'react-router'
 import { quantityLabel } from '../domain/groceryItems'
+import { purchasedItems } from '../domain/receipt'
 import { quantityOf, unitPriceOf, type ReceiptLine, type Transaction } from '../domain/types'
 import { useBackHandler } from '../navigation/back'
 import { formatDayTitle, formatWon, toDateKey } from '../utils/format'
@@ -20,6 +21,7 @@ function ReceiptSheet({ transaction, onClose }: ReceiptSheetProps) {
   useBackHandler(close)
 
   const title = transaction.merchant || transaction.category
+  const items = purchasedItems(transaction.receiptItems)
 
   return (
     <div className={`sheet-backdrop day-sheet-backdrop${isClosing ? ' is-closing' : ''}`} onClick={close}>
@@ -33,7 +35,7 @@ function ReceiptSheet({ transaction, onClose }: ReceiptSheetProps) {
         </div>
         <div ref={scrollRef} className="day-sheet-scroll receipt-sheet-body">
           <ul className="day-sheet-list receipt-cards">
-            {transaction.receiptItems.map((item, index) => (
+            {items.map((item, index) => (
               <ReceiptCard key={index} item={item} />
             ))}
           </ul>
@@ -64,7 +66,7 @@ function ReceiptCard({ item }: { item: ReceiptLine }) {
 export function ReceiptLineList({ items }: { items: ReceiptLine[] }) {
   return (
     <ul className="receipt-lines">
-      {items.map((item, index) => (
+      {purchasedItems(items).map((item, index) => (
         <li key={index}>
           <span>
             {item.name}

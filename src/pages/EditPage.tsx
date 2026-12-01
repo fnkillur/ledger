@@ -1,11 +1,14 @@
-import { ClipboardTextIcon, MinusIcon, PlusIcon, ReceiptIcon } from '@phosphor-icons/react'
+import { MinusIcon, PlusIcon, ReceiptIcon } from '@phosphor-icons/react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import ReceiptLoading from '../components/ReceiptLoading'
+import GroceryItemsEditor from '../components/GroceryItemsEditor'
 import { ReceiptLineList } from '../components/ReceiptSheet'
 import ReceiptSourceSheet from '../components/ReceiptSourceSheet'
+import CategoryChips from '../components/CategoryChips'
 import CategoryIcon from '../components/CategoryIcon'
+import CategoryPicker from '../components/CategoryPicker'
 import ConfirmSheet from '../components/ConfirmSheet'
 import { DateTimeRow } from '../components/calendar/DateTimePicker'
 import FieldHint from '../components/FieldHint'
@@ -19,12 +22,22 @@ import { useCategories, usePersonName, useRecentInputs, useRules, useTransaction
 import { celebrate } from '../celebration/store'
 import { deleteTransaction, getRecordActivity, recategorize, saveRule, saveTransaction, type TransactionInput } from '../db/repository'
 import { evaluateAmount, formatAmountText } from '../domain/amountExpression'
-import type { FrequentEntry } from '../domain/insights'
 import { cheerSubline } from '../domain/celebration'
 import { classifyMerchant, findSameMerchant, suggestCategory } from '../domain/classify'
-import type { ParsedPayment } from '../domain/notificationParser'
-import { parsePastedPayment } from '../domain/pastedPayment'
-import { groupReceipt, moveReceiptItem, receiptLinesOf, receiptMemo, receiptPaidAt, type ReceiptGroup, type ReceiptItem } from '../domain/receipt'
+import {
+  GROCERY_CATEGORY,
+  groupReceipt,
+  itemEditorOf,
+  itemLinesOf,
+  itemSumOf,
+  moveReceiptItem,
+  purchasedItems,
+  receiptLinesOf,
+  receiptMemo,
+  receiptPaidAt,
+  type ReceiptGroup,
+  type ReceiptItem,
+} from '../domain/receipt'
 import { myShare } from '../domain/stats'
 import { KINDS, PEOPLE, SCOPES, scopeLabel, UNCATEGORIZED, type Category, type Kind, type Person, type Rule, type Transaction } from '../domain/types'
 import { useBackHandler } from '../navigation/back'
@@ -32,7 +45,7 @@ import { LIST_PATH } from '../paths'
 import { analyzeReceipt } from '../sync/api'
 import { getSettings } from '../sync/settings'
 import { syncNow } from '../sync/sync'
-import { formatDayLabel, formatTime, formatWon, toDateKey } from '../utils/format'
+import { formatTime, formatWon, toDateKey } from '../utils/format'
 import { toJpegBase64 } from '../utils/image'
 import { scrollToTopOnReturn } from '../utils/scroll'
 import NotFoundPage from './NotFoundPage'
@@ -46,6 +59,7 @@ const toIso = (date: string, time: string) => new Date(`${date}T${time}`).toISOS
 
 // 저장 버튼이 무엇이 비었는지 알려 준다.
 const saveLabel = (amount: number | null, category: string, splitCount: number) => {
+  if ((amount === null || amount === 0) && category === GROCERY_CATEGORY) return '품목 금액을 적어 주세요'
   if (amount === null || amount === 0) return '금액을 입력해 주세요'
   if (splitCount > 1) return `${formatWon(amount)}을 ${splitCount}개로 저장`
   if (splitCount === 1) return `${formatWon(amount)} 저장`
@@ -69,7 +83,11 @@ const toReceiptErrorMessage = (error: unknown) => {
   return message
 }
 
-type EditLocationState = { draft?: TransactionInput; captureKey?: string; receiptFile?: File } | null
+type EditLocationState = {
+  draft?: TransactionInput
+  captureKey?: string
+  receiptFile?: File
+} | null
 
 const emptyDraft = (): TransactionInput => ({
   occurredAt: new Date().toISOString(),
@@ -124,11 +142,15 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
   // 자동 분류·지난 내역 바꾸기는 잘못 켜 두면 다른 내역까지 바뀌어서, 꼭 필요할 때만 켜도록 꺼 둔다.
   const [shouldSaveRule, setShouldSaveRule] = useState(false)
   const [shouldUpdatePast, setShouldUpdatePast] = useState(false)
-  const [sheet, setSheet] = useState<'delete' | 'paste' | null>(null)
+  const [sheet, setSheet] = useState<'delete' | null>(null)
   const [receipt, setReceipt] = useState<ReceiptState | null>(null)
+  const [itemEditor] = useState(() => itemEditorOf(initial.receiptItems, initial.amount))
+  const [itemDrafts, setItemDrafts] = useState(itemEditor.items)
+  const [discount, setDiscount] = useState(itemEditor.discount)
   // 마트처럼 여러 카테고리가 섞이는 가맹점을 한 카테고리로 묶지 않도록, 영수증을 한 번이라도 쓴 내역은 자동 분류를 묻지 않는다.
   const [hasUsedReceipt, setHasUsedReceipt] = useState(!!receiptFile || !!transaction?.receiptItems)
   const [openedPicker, setOpenedPicker] = useState<string | null>(null)
+  const amountInputRef = useRef<HTMLInputElement>(null)
 
   // 입력 중인 가맹점·카테고리에 따라 달라지므로 지역 상태 뒤에 둔다.
   const pastSameMerchant =
@@ -140,20 +162,28 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
       [draft.merchant, draft.kind, draft.category, rules, transaction?.id],
     ) ?? []
 
-  const amount = evaluateAmount(amountText)
+  // 식재료는 품목을 적으면 그 합계가 곧 금액이라, 금액 칸 대신 품목 합계를 쓴다.
+  const editsItems = draft.kind === '지출' && draft.category === GROCERY_CATEGORY && receipt?.status !== 'done'
+  const itemTotal = itemSumOf(itemDrafts) - discount
+  const amount = editsItems ? itemTotal : evaluateAmount(amountText)
   const kindCategories = useMemo(() => categories.filter(category => category.kind === draft.kind), [categories, draft.kind])
   const existingRuleCategory = classifyMerchant(draft.merchant, rules)
   const categoryNames = categories.map(category => category.name)
   const canOfferRule = draft.merchant.trim() !== '' && draft.category !== '' && draft.category !== UNCATEGORIZED
   const receiptGroups = receipt?.status === 'done' && amount !== null ? groupReceipt(receipt.items, amount) : []
   const isSplitByReceipt = receiptGroups.length > 0
+  const paidAmount = captureKey && initial.amount > 0 ? initial.amount : null
   const canSave = amount !== null && amount !== 0 && (isSplitByReceipt || draft.category !== '')
   const isRuleOffered = canOfferRule && existingRuleCategory !== draft.category && !hasUsedReceipt
-  const canUseReceipt = !transaction && draft.kind === '지출'
+  // 영수증은 + 메뉴에서 올리고, 이 화면에서는 결제 알림에 영수증을 붙여 나눌 때만 올린다.
+  const canUseReceipt = !transaction && draft.kind === '지출' && (!!captureKey || receipt !== null)
+  const isNewManual = !transaction && !captureKey
   // 수입은 나눠 받거나 통계에서 뺄 일이 없다(돌려받은 돈은 '정산' 카테고리가 빠진다). 예전에 넣어 둔 값만 되돌릴 수 있게 보여 준다.
   // 공금 지출은 누구 용돈도 아니라 누가 썼는지 고르지 않는다(결제한 사람은 그대로 저장된다).
   const isSharedExpense = draft.kind === '지출' && draft.scope === '공동'
   const showsSplitOptions = draft.kind === '지출' || (initial.kind === '수입' && (initial.shareCount > 1 || initial.excluded))
+  const canShare = amount !== null && amount > 0
+  const isShared = showsSplitOptions && draft.shareCount > 1 && canShare
   const merchantQuery = draft.merchant.trim()
   const merchantSuggestions = merchantQuery
     ? recent.merchants.filter(merchant => merchant !== merchantQuery && merchant.includes(merchantQuery)).slice(0, MAX_SUGGESTIONS)
@@ -175,11 +205,37 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
   const goBack = () => (location.key === 'default' ? navigate(LIST_PATH, { replace: true }) : navigate(-1))
 
   // 공금·용돈은 카테고리와 따로 고른다. 카테고리를 바꿔도 다른 칸은 그대로 둔다.
-  const handleCategoryChange = (category: string) => update({ category })
+  const handleCategoryChange = (category: string) => {
+    switchItemsMode(draft.kind, category)
+    update({ category })
+  }
+
+  // 새로 적을 때는 카테고리 시트부터 뜨니, 고르면 바로 금액 칸으로 옮겨 키패드를 띄운다.
+  const handleCategoryPick = (category: string) => {
+    handleCategoryChange(category)
+    if (!isNewManual || category === GROCERY_CATEGORY || amountText !== '') return
+    requestAnimationFrame(() => amountInputRef.current?.focus())
+  }
 
   const handleKindChange = (kind: Kind) => {
     const keepsCategory = categories.some(category => category.kind === kind && category.name === draft.category)
-    update({ kind, category: keepsCategory ? draft.category : '' })
+    const category = keepsCategory ? draft.category : ''
+    switchItemsMode(kind, category)
+    update({ kind, category })
+  }
+
+  // 식재료로 오가도 금액이 사라지지 않게, 들어갈 때는 적어 둔 금액을 첫 품목에 넣고 나올 때는 품목 합계를 금액 칸에 옮긴다.
+  const switchItemsMode = (kind: Kind, category: string) => {
+    const willEditItems = kind === '지출' && category === GROCERY_CATEGORY && receipt?.status !== 'done'
+    if (willEditItems === editsItems) return
+    if (!willEditItems) {
+      if (itemTotal > 0) setAmountText(String(itemTotal))
+      return
+    }
+    const typed = evaluateAmount(amountText) ?? 0
+    if (itemSumOf(itemDrafts) > 0 || typed <= 0) return
+    setItemDrafts(itemEditorOf(undefined, typed).items)
+    setDiscount(0)
   }
 
   const handleMerchantChange = (merchant: string) => {
@@ -193,27 +249,6 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
     if (draft.category && draft.category !== UNCATEGORIZED) return
     const matched = suggestCategory(draft.merchant, rules, categoryNames)
     if (matched) handleCategoryChange(matched)
-  }
-
-  const handleFrequentPick = (entry: FrequentEntry) => {
-    setAmountText(String(entry.amount))
-    update({ merchant: entry.merchant, category: entry.category, scope: entry.scope })
-  }
-
-  const handlePasteApply = (text: string, parsed: ParsedPayment) => {
-    const matched = suggestCategory(parsed.merchant, rules, categoryNames)
-    const keepsCategory = categories.some(category => category.kind === parsed.kind && category.name === draft.category)
-    setAmountText(String(parsed.isCancel ? -parsed.amount : parsed.amount))
-    update({
-      kind: parsed.kind,
-      merchant: parsed.merchant || draft.merchant,
-      occurredAt: parsed.occurredAt,
-      category: matched ?? (keepsCategory ? draft.category : ''),
-      source: '붙여넣기',
-      memo: parsed.isCancel ? '결제 취소' : draft.memo,
-      rawText: text.trim(),
-    })
-    setSheet(null)
   }
 
   // 읽는 중에 그만두면 늦게 온 결과가 입력을 덮어쓰지 않도록, 마지막으로 보낸 요청만 반영한다.
@@ -233,7 +268,7 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
       const result = await analyzeReceipt(settings, { image: await toJpegBase64(file), mimeType: 'image/jpeg', categories: names })
       if (request !== receiptRequest.current) return
       const itemSum = result.items.reduce((sum, item) => sum + item.amount, 0)
-      if (amount === null || amount === 0) setAmountText(String(result.total || itemSum))
+      if (editsItems || amount === null || amount === 0) setAmountText(String(result.total || itemSum))
       if (!draft.merchant.trim() && result.merchant) update({ merchant: result.merchant })
       // 알림으로 들어온 내역은 이미 결제 시각이 맞아서, 손으로 새로 쓰는 내역에만 영수증 일시를 채운다.
       const paidAt = receiptPaidAt(result.paidAt, draft.occurredAt)
@@ -257,7 +292,7 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
     const merchant = draft.merchant.trim()
     const saved = []
     for (const group of receiptGroups) {
-      const memo = [draft.memo.trim(), receiptMemo(group.items)].filter(Boolean).join(' · ')
+      const memo = [draft.memo.trim(), receiptMemo(purchasedItems(group.items))].filter(Boolean).join(' · ')
       saved.push(await saveTransaction({ ...draft, merchant, amount: group.amount, category: group.category, memo, receiptItems: receiptLinesOf(group) }))
     }
     if (captureKey) await markCapture(captureKey, '기록됨', saved[0])
@@ -272,7 +307,9 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
     if (!canSave) return
     if (isSplitByReceipt) return saveSplit()
     const splitOptions = showsSplitOptions ? {} : { shareCount: 1, excluded: false }
-    const saved = await saveTransaction({ ...draft, ...splitOptions, amount: amount!, merchant: draft.merchant.trim() }, transaction?.id)
+    const itemLines = editsItems ? itemLinesOf(itemDrafts) : draft.receiptItems
+    const receiptItems = itemLines?.length ? itemLines : undefined
+    const saved = await saveTransaction({ ...draft, ...splitOptions, amount: amount!, merchant: draft.merchant.trim(), receiptItems }, transaction?.id)
     if (isRuleOffered && shouldSaveRule) {
       await saveRule(draft.merchant, draft.category)
       if (shouldUpdatePast && pastSameMerchant.length > 0) await recategorize(pastSameMerchant, draft.category)
@@ -301,13 +338,9 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
         onBack={goBack}
         title={transaction ? '내역 수정' : '내역 추가'}
         actions={
-          !transaction &&
-          !captureKey && (
-            <button type="button" className="text-button text-primary top-bar-action" onClick={() => setSheet('paste')}>
-              <ClipboardTextIcon size={18} weight="bold" aria-hidden="true" />
-              알림 붙여넣기
-            </button>
-          )
+          <div className="tx-kind">
+            <Segmented label="구분" options={KINDS} value={draft.kind} onChange={handleKindChange} />
+          </div>
         }
       />
 
@@ -321,16 +354,35 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
       )}
 
       <main className="page-content tx-form">
-        <section className="tx-hero">
-          <div className="tx-hero-top">
-            <div className="tx-kind">
-              <Segmented label="구분" options={KINDS} value={draft.kind} onChange={handleKindChange} />
-            </div>
-            {canUseReceipt && <ReceiptPicker hasReceipt={receipt?.status === 'done'} onPick={handleReceiptFile} onClear={() => setReceipt(null)} />}
+        {canUseReceipt && (
+          <div className="tx-receipt-action">
+            <ReceiptPicker hasReceipt={receipt?.status === 'done'} onPick={handleReceiptFile} onClear={() => setReceipt(null)} />
           </div>
-          <AmountInput text={amountText} kind={draft.kind} onChange={setAmountText} autoFocus={!transaction && !captureKey && !receiptFile} />
-          <AmountHint text={amountText} amount={amount} shareCount={showsSplitOptions ? draft.shareCount : 1} />
-        </section>
+        )}
+
+        {/* 식재료는 금액을 품목에서만 적으니, 같은 모양의 금액 칸을 두지 않고 품목 칸 아래에 합계를 보여 준다. */}
+        {!editsItems && (
+          <section className="tx-hero" aria-label="금액">
+            <div className="tx-amount-row">
+              <div className="tx-amount-main">
+                {isShared ? (
+                  <AmountTotal caption="내 몫" total={myShare({ amount: amount!, shareCount: draft.shareCount })} />
+                ) : (
+                  <AmountInput inputRef={amountInputRef} text={amountText} kind={draft.kind} onChange={setAmountText} autoFocus={false} />
+                )}
+              </div>
+              {showsSplitOptions && <ShareStepper count={draft.shareCount} isDisabled={!canShare} onChange={shareCount => update({ shareCount })} />}
+            </div>
+            {isShared && (
+              <div className="tx-share-paid">
+                <span>결제</span>
+                <AmountInput text={amountText} kind={draft.kind} onChange={setAmountText} autoFocus={false} isCompact />
+                <span>÷ {draft.shareCount}명</span>
+              </div>
+            )}
+            <AmountHint text={amountText} amount={amount} />
+          </section>
+        )}
 
         <section className="form-group">
           <div className="form-row">
@@ -355,54 +407,60 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
           )}
         </section>
 
-        {!transaction && !captureKey && receipt === null && draft.merchant === '' && recent.frequent.length > 0 && (
-          <FrequentEntries entries={recent.frequent} onPick={handleFrequentPick} />
+        {receipt?.status === 'done' ? (
+          <section className="tx-section" aria-label="카테고리">
+            <h2 className="tx-section-title">카테고리</h2>
+            <ReceiptPanel receipt={receipt} groups={receiptGroups} amount={amount} categories={kindCategories} onMove={handleReceiptMove} />
+          </section>
+        ) : (
+          <CategoryPicker
+            categories={kindCategories}
+            recent={recent.categories}
+            value={draft.category}
+            placeholder="어떻게 분류할까요?"
+            isInitiallyOpen={isNewManual && initial.category === ''}
+            onChange={handleCategoryPick}
+          />
         )}
 
-        <section className="tx-section" aria-label="카테고리">
-          <div className="tx-section-header">
-            <h2 className="tx-section-title">카테고리</h2>
-          </div>
-          {receipt?.status === 'done' ? (
-            <ReceiptPanel receipt={receipt} groups={receiptGroups} amount={amount} categories={kindCategories} onMove={handleReceiptMove} />
-          ) : (
-            <CategoryChips categories={kindCategories} recent={recent.categories} value={draft.category} onChange={handleCategoryChange} />
-          )}
-          {isRuleOffered && (
-            <div className="form-group">
+        {editsItems && (
+          <GroceryItemsEditor items={itemDrafts} discount={discount} total={itemTotal} paidAmount={paidAmount} onChange={setItemDrafts} onDiscountChange={setDiscount} />
+        )}
+
+        {isRuleOffered && (
+          <div className="form-group">
+            <div className="form-row">
+              <span className="rule-text">
+                앞으로 "{draft.merchant.trim()}"은(는)
+                <span>{draft.category}(으)로 자동 분류</span>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={shouldSaveRule}
+                aria-label="자동 분류 규칙 저장"
+                className="switch"
+                onClick={() => setShouldSaveRule(!shouldSaveRule)}
+              />
+            </div>
+            {shouldSaveRule && pastSameMerchant.length > 0 && (
               <div className="form-row">
                 <span className="rule-text">
-                  앞으로 "{draft.merchant.trim()}"은(는)
-                  <span>{draft.category}(으)로 자동 분류</span>
+                  지난 내역 {pastSameMerchant.length}건도
+                  <span>{draft.category}(으)로 바꾸기</span>
                 </span>
                 <button
                   type="button"
                   role="switch"
-                  aria-checked={shouldSaveRule}
-                  aria-label="자동 분류 규칙 저장"
+                  aria-checked={shouldUpdatePast}
+                  aria-label="지난 내역도 바꾸기"
                   className="switch"
-                  onClick={() => setShouldSaveRule(!shouldSaveRule)}
+                  onClick={() => setShouldUpdatePast(!shouldUpdatePast)}
                 />
               </div>
-              {shouldSaveRule && pastSameMerchant.length > 0 && (
-                <div className="form-row">
-                  <span className="rule-text">
-                    지난 내역 {pastSameMerchant.length}건도
-                    <span>{draft.category}(으)로 바꾸기</span>
-                  </span>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={shouldUpdatePast}
-                    aria-label="지난 내역도 바꾸기"
-                    className="switch"
-                    onClick={() => setShouldUpdatePast(!shouldUpdatePast)}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-        </section>
+            )}
+          </div>
+        )}
 
         <section className="form-group">
           {draft.kind === '지출' && (
@@ -436,27 +494,13 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
         </section>
 
         <section className="form-group">
-          {showsSplitOptions && (
-            <div className="form-row">
-              <span>나눠 낸 인원</span>
-              <div className="tx-stepper">
-                <button
-                  type="button"
-                  className="tx-stepper-button"
-                  aria-label="인원 줄이기"
-                  disabled={draft.shareCount <= 1}
-                  onClick={() => update({ shareCount: draft.shareCount - 1 })}
-                >
-                  <MinusIcon size={16} weight="bold" />
-                </button>
-                <span className="tx-stepper-value">{draft.shareCount === 1 ? '혼자' : `${draft.shareCount}명`}</span>
-                <button type="button" className="tx-stepper-button" aria-label="인원 늘리기" onClick={() => update({ shareCount: draft.shareCount + 1 })}>
-                  <PlusIcon size={16} weight="bold" />
-                </button>
-              </div>
-            </div>
-          )}
-          {showsSplitOptions && (
+          <div className="form-row">
+            <input className="tx-memo" aria-label="메모" placeholder="남겨 둘 메모가 있나요?" enterKeyHint="done" value={draft.memo} onChange={event => update({ memo: event.target.value })} />
+          </div>
+        </section>
+
+        {showsSplitOptions && (
+          <section className="form-group">
             <div className="form-row">
               <span className="form-row-text">
                 통계에서 제외
@@ -471,21 +515,10 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
                 onClick={() => update({ excluded: !draft.excluded })}
               />
             </div>
-          )}
-          <div className="form-row">
-            <span>메모</span>
-            <input
-              className="tx-memo"
-              aria-label="메모"
-              placeholder="남길 말"
-              enterKeyHint="done"
-              value={draft.memo}
-              onChange={event => update({ memo: event.target.value })}
-            />
-          </div>
-        </section>
+          </section>
+        )}
 
-        {transaction?.receiptItems && transaction.receiptItems.length > 0 && (
+        {!editsItems && transaction?.receiptItems && transaction.receiptItems.length > 0 && (
           <section className="tx-section" aria-label="영수증 품목">
             <h2 className="tx-section-title">영수증 품목</h2>
             <ReceiptLineList items={transaction.receiptItems} />
@@ -514,35 +547,8 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
         </button>
       </div>
 
-      {sheet === 'delete' && (
-        <ConfirmSheet message="이 내역을 삭제할까요?" confirmLabel="삭제" onConfirm={handleDelete} onCancel={() => setSheet(null)} />
-      )}
-      {sheet === 'paste' && <PasteSheet onApply={handlePasteApply} onCancel={() => setSheet(null)} />}
+      {sheet === 'delete' && <ConfirmSheet message="이 내역을 삭제할까요?" confirmLabel="삭제" onConfirm={handleDelete} onCancel={() => setSheet(null)} />}
     </div>
-  )
-}
-
-type FrequentEntriesProps = {
-  entries: FrequentEntry[]
-  onPick: (entry: FrequentEntry) => void
-}
-
-function FrequentEntries({ entries, onPick }: FrequentEntriesProps) {
-  return (
-    <section className="frequent" aria-label="자주 쓰는 내역">
-      <span className="frequent-title">자주 쓰는 내역</span>
-      <div className="frequent-list">
-        {entries.map(entry => (
-          <button key={entry.merchant} type="button" className="frequent-chip" onClick={() => onPick(entry)}>
-            <CategoryIcon name={entry.category} size={14} />
-            <span className="frequent-chip-text">
-              <strong>{entry.merchant}</strong>
-              <span>{formatWon(entry.amount)}</span>
-            </span>
-          </button>
-        ))}
-      </div>
-    </section>
   )
 }
 
@@ -639,112 +645,43 @@ function ReceiptPanel({ receipt, groups, amount, categories, onMove }: ReceiptPa
   )
 }
 
-type PasteSheetProps = {
-  onApply: (text: string, parsed: ParsedPayment) => void
-  onCancel: () => void
-}
-
-function PasteSheet({ onApply, onCancel }: PasteSheetProps) {
-  useBackHandler(onCancel)
-
-  const [text, setText] = useState('')
-
-  const parsed = useMemo(() => (text.trim() ? parsePastedPayment(text) : null), [text])
+// 나눈 뒤 내 몫처럼 직접 고치지 않고 계산해서 보여 주는 금액.
+function AmountTotal({ caption, total }: { caption: string; total: number }) {
+  const display = total.toLocaleString('ko-KR')
 
   return (
-    <div className="sheet-backdrop" onClick={onCancel}>
-      <div className="sheet" role="dialog" aria-label="카톡 알림 붙여넣기" onClick={event => event.stopPropagation()}>
-        <p className="sheet-message">카드사 알림 메시지를 길게 눌러 복사한 뒤 붙여넣어 주세요.</p>
-        <textarea
-          className="field-input paste-input"
-          rows={6}
-          placeholder="여기에 붙여넣기"
-          value={text}
-          onChange={event => setText(event.target.value)}
-          autoFocus
-        />
-        {text.trim() && <PastePreview parsed={parsed} />}
-        <div className="sheet-actions">
-          <button type="button" className="button" onClick={onCancel}>
-            취소
-          </button>
-          <button type="button" className="button button-primary" disabled={!parsed} onClick={() => onApply(text, parsed!)}>
-            입력하기
-          </button>
-        </div>
-      </div>
+    <div className="tx-amount amount-지출 tx-amount-total" style={{ fontSize: amountFontSize(display) }} aria-label={`${caption} ${formatWon(total)}`}>
+      <span className="tx-amount-caption">{caption}</span>
+      <span>{display}</span>
+      <span className="tx-amount-unit">원</span>
     </div>
   )
 }
 
-function PastePreview({ parsed }: { parsed: ParsedPayment | null }) {
-  if (!parsed) return <FieldHint tone="error">금액이나 결제·입금 여부를 찾지 못했어요. 직접 입력해 주세요.</FieldHint>
-  return (
-    <FieldHint tone="result">
-      {parsed.isCancel ? '취소 ' : ''}
-      {parsed.kind} {formatWon(parsed.amount)}
-      {parsed.merchant && ` · ${parsed.merchant}`} · {formatDayLabel(parsed.occurredAt)} {formatTime(parsed.occurredAt)}
-    </FieldHint>
-  )
-}
-
-type AmountHintProps = { text: string; amount: number | null; shareCount: number }
-
-function AmountHint({ text, amount, shareCount }: AmountHintProps) {
+function AmountHint({ text, amount }: { text: string; amount: number | null }) {
   if (text.trim() === '') return null
   if (amount === null) return <FieldHint tone="error">계산할 수 없는 식이에요</FieldHint>
-
-  const isExpression = /[+\-*/()]/.test(text.replace(/^-/, ''))
-  const parts = []
-  if (isExpression) parts.push(`= ${formatWon(amount)}`)
-  if (shareCount > 1) parts.push(`내 몫 ${formatWon(myShare({ amount, shareCount }))}`)
-  if (parts.length === 0) return null
-  return <FieldHint tone="result">{parts.join(' · ')}</FieldHint>
+  if (!/[+\-*/()]/.test(text.replace(/^-/, ''))) return null
+  return <FieldHint tone="result">= {formatWon(amount)}</FieldHint>
 }
 
-const COLLAPSED_COUNT = 8
-
-const orderByRecent = (categories: Category[], recent: string[]) => {
-  const recentSet = new Set(recent.slice(0, 4))
-  return [...recent.slice(0, 4).flatMap(name => categories.filter(category => category.name === name)), ...categories.filter(category => !recentSet.has(category.name))]
+type ShareStepperProps = {
+  count: number
+  isDisabled: boolean
+  onChange: (count: number) => void
 }
 
-type CategoryChipsProps = {
-  categories: Category[]
-  recent?: string[]
-  value: string
-  onChange: (category: string) => void
-  isInitiallyExpanded?: boolean
-}
-
-function CategoryChips({ categories, recent = [], value, onChange, isInitiallyExpanded = false }: CategoryChipsProps) {
-  const [isExpanded, setIsExpanded] = useState(isInitiallyExpanded)
-
-  const ordered = orderByRecent(categories, recent)
-  const visible = isExpanded ? ordered : ordered.slice(0, COLLAPSED_COUNT)
-  const hiddenSelected = !isExpanded && value && !visible.some(category => category.name === value)
-  const shown = hiddenSelected ? [...visible.slice(0, COLLAPSED_COUNT - 1), ...ordered.filter(category => category.name === value)] : visible
-
+// 같이 낸 돈을 사람 수로 나눈다. 저장하는 금액은 결제 금액 그대로고, 통계에는 내 몫만 잡힌다.
+function ShareStepper({ count, isDisabled, onChange }: ShareStepperProps) {
   return (
-    <div className="category-chips" role="radiogroup" aria-label="카테고리">
-      {shown.map(category => (
-        <button
-          key={category.name}
-          type="button"
-          role="radio"
-          aria-checked={category.name === value}
-          className="category-chip"
-          onClick={() => onChange(category.name)}
-        >
-          <CategoryIcon name={category.name} emoji={category.icon} size={16} />
-          {category.name}
-        </button>
-      ))}
-      {ordered.length > COLLAPSED_COUNT && (
-        <button type="button" className="category-chip is-more" onClick={() => setIsExpanded(!isExpanded)}>
-          {isExpanded ? '접기' : `+${ordered.length - shown.length}`}
-        </button>
-      )}
+    <div className="tx-stepper tx-share" aria-label="나눠 낸 인원">
+      <button type="button" className="tx-stepper-button" aria-label="인원 줄이기" disabled={isDisabled || count <= 1} onClick={() => onChange(count - 1)}>
+        <MinusIcon size={14} weight="bold" />
+      </button>
+      <span className="tx-stepper-value">{count === 1 ? '혼자' : `${count}명`}</span>
+      <button type="button" className="tx-stepper-button" aria-label="인원 늘리기" disabled={isDisabled} onClick={() => onChange(count + 1)}>
+        <PlusIcon size={14} weight="bold" />
+      </button>
     </div>
   )
 }
@@ -754,6 +691,9 @@ type AmountInputProps = {
   kind: Kind
   onChange: (text: string) => void
   autoFocus: boolean
+  inputRef?: Ref<HTMLInputElement>
+  // 나눠 낼 때 결제 금액을 작은 글씨로 고치는 칸.
+  isCompact?: boolean
 }
 
 const AMOUNT_OPERATORS = [
@@ -767,9 +707,17 @@ const toDisplayAmount = (text: string) => formatAmountText(text).replace(/\*/g, 
 
 const fromDisplayAmount = (display: string) => display.replace(/,/g, '').replace(/×/g, '*').replace(/÷/g, '/').replace(/−/g, '-')
 
+// 오른쪽 인원 버튼을 밀어내지 않도록, 천만 원대(10,000,000)까지는 한 줄에 들어가게 길수록 글자를 줄인다.
+const amountFontSize = (display: string) => {
+  if (display.length <= 7) return 40
+  if (display.length <= 9) return 32
+  if (display.length <= 10) return 28
+  return 24
+}
+
 // 입력한 글자 폭만큼만 칸이 늘어나서 '원'이 숫자 바로 옆에 붙는다.
 // 숫자 키패드에는 사칙연산 기호가 없어서, 입력 중에만 기호 버튼을 띄운다.
-function AmountInput({ text, kind, onChange, autoFocus }: AmountInputProps) {
+function AmountInput({ text, kind, onChange, autoFocus, inputRef, isCompact = false }: AmountInputProps) {
   const [isFocused, setIsFocused] = useState(false)
   const isPointerDown = useRef(false)
   const cancelPendingHide = useRef<(() => void) | null>(null)
@@ -814,13 +762,14 @@ function AmountInput({ text, kind, onChange, autoFocus }: AmountInputProps) {
 
   return (
     <>
-      <label className={`tx-amount amount-${kind}`}>
+      <label className={`tx-amount amount-${kind}${isCompact ? ' is-compact' : ''}`} style={isCompact ? undefined : { fontSize: amountFontSize(display) }}>
         <span className="tx-amount-field">
           <span className="tx-amount-mirror" aria-hidden="true">
             {display || '0'}
           </span>
           <input
-            aria-label="금액"
+            ref={inputRef}
+            aria-label={isCompact ? '결제 금액' : '금액'}
             inputMode="numeric"
             size={1}
             placeholder="0"

@@ -1192,17 +1192,6 @@ a {
   }
 }
 
-.paste-button {
-  width: 100%;
-  border-style: dashed;
-  color: var(--color-primary);
-}
-
-.paste-input {
-  min-height: 140px;
-  resize: vertical;
-}
-
 .notice {
   display: block;
   margin-top: var(--space-3);
@@ -2656,129 +2645,6 @@ a {
   }
 }
 
-/* 자주 쓰는 내역: 가로로 넘겨 보는 바로 채우기 버튼. 화면 끝까지 스크롤되도록 본문 여백만큼 넓힌다. */
-.frequent {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0 calc(var(--space-4) * -1);
-}
-
-.frequent-title {
-  padding: 0 var(--space-4);
-  color: var(--color-text-sub);
-  font-size: var(--font-sm);
-  font-weight: 600;
-}
-
-.frequent-list {
-  display: flex;
-  gap: var(--space-2);
-  padding: 0 var(--space-4);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.frequent-list::-webkit-scrollbar {
-  display: none;
-}
-
-.frequent-chip {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: var(--space-2);
-  min-height: var(--control-height);
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-full);
-  background: var(--color-surface);
-  cursor: pointer;
-  transition: transform 100ms var(--ease-out);
-}
-
-.frequent-chip:active {
-  transform: scale(0.96);
-}
-
-.frequent-chip-text {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  line-height: 1.3;
-}
-
-.frequent-chip-text strong {
-  font-size: var(--font-sm);
-}
-
-.frequent-chip-text span {
-  color: var(--color-text-sub);
-  font-size: var(--font-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 알림 캡처 가져오기 */
-
-
-.import-list-card {
-  padding-block: var(--space-1);
-}
-
-.import-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.import-row {
-  display: grid;
-  grid-template-columns: auto auto 1fr auto;
-  align-items: start;
-  gap: var(--space-3);
-  padding: var(--space-3) 0;
-  transition: opacity 150ms;
-}
-
-.import-row + .import-row {
-  border-top: 1px solid var(--color-grid);
-}
-
-.import-row.is-unchecked {
-  opacity: 0.45;
-}
-
-.import-check {
-  width: 20px;
-  height: 20px;
-  margin: 8px 0 0;
-  accent-color: var(--color-primary);
-}
-
-.import-row-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.import-row .amount {
-  padding-top: 6px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.import-category {
-  align-self: flex-start;
-  max-width: 100%;
-  margin-top: var(--space-1);
-  padding: 2px var(--space-2);
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--color-pressed);
-  color: var(--color-text);
-}
-
 /* + 버튼에서 여는 기록 방법 메뉴 */
 .add-menu-backdrop {
   animation: fade-in 200ms var(--ease-out);
@@ -3943,16 +3809,14 @@ button.pill-input {
   padding: var(--space-2) var(--space-1) 0;
 }
 
-.tx-hero-top {
+.tx-receipt-action {
   display: flex;
-  align-self: stretch;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  justify-content: flex-end;
+  margin-bottom: calc(var(--space-2) * -1);
 }
 
 .tx-kind {
-  width: 148px;
+  width: 120px;
 }
 
 .tx-kind .segmented-option,
@@ -3980,6 +3844,10 @@ button.pill-input {
   cursor: text;
 }
 
+.tx-amount:not(.is-compact) {
+  line-height: 48px;
+}
+
 .tx-amount.amount-지출 {
   color: var(--color-expense);
 }
@@ -4002,9 +3870,10 @@ button.pill-input {
   visibility: hidden;
 }
 
+/* 입력 칸 기본 폭이 칸을 넓히지 않게 0으로 두고, 숨긴 글자 폭만큼 늘린다. */
 .tx-amount-field input {
-  width: 100%;
-  min-width: 1ch;
+  width: 0;
+  min-width: 100%;
   padding: 0;
   border: 0;
   outline: none;
@@ -4073,11 +3942,13 @@ button.pill-input {
 }
 
 .tx-memo {
-  text-align: right;
+  font-size: var(--font-lg);
 }
 
+/* 질문형 자리표시는 칸마다 글씨 굵기가 달라 보이지 않게 모두 같은 굵기로 둔다. */
 .tx-merchant::placeholder,
 .tx-memo::placeholder {
+  font-weight: 400;
   color: var(--color-text-sub);
   opacity: 0.7;
 }
@@ -5517,4 +5388,263 @@ button.pill-input {
   justify-content: center;
   width: 100%;
   text-decoration: none;
+}
+
+/* 식재료 품목 직접 입력: 이름은 넓게, 수량·금액은 숫자 폭만큼. */
+.item-editor-row {
+  gap: var(--space-2);
+}
+
+.item-editor-name,
+.item-editor-quantity input,
+.item-editor-amount {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 16px;
+}
+
+.item-editor-name {
+  flex: 1;
+}
+
+.item-editor-quantity {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  color: var(--color-text-sub);
+}
+
+.item-editor-quantity input {
+  width: 2.2em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.item-editor-amount {
+  flex: none;
+  width: 6.5em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.item-editor-name::placeholder,
+.item-editor-amount::placeholder {
+  color: var(--color-text-sub);
+  opacity: 0.7;
+}
+
+.item-editor-remove {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--color-pressed);
+  color: var(--color-text-sub);
+  cursor: pointer;
+}
+
+.item-editor-actions {
+  justify-content: center;
+  gap: var(--space-5);
+}
+
+.item-editor-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: var(--font-md);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.item-editor-add.is-sub {
+  color: var(--color-text-sub);
+}
+
+.item-editor-discount .item-editor-name,
+.item-editor-discount .item-editor-amount {
+  color: var(--color-expense);
+}
+
+/* 식재료는 위에 금액 칸이 없어서, 품목 칸 맨 아래에 이 합계가 저장될 금액임을 보여 준다. */
+.item-editor-total {
+  align-items: baseline;
+  border-top: 1px solid var(--color-border);
+  background: color-mix(in srgb, var(--color-expense) 6%, var(--color-surface));
+}
+
+.item-editor-total > span {
+  color: var(--color-text-sub);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.item-editor-total strong {
+  color: var(--color-expense);
+  font-size: var(--font-xl);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.item-editor-total.is-empty strong {
+  color: var(--color-text-sub);
+  opacity: 0.5;
+}
+
+.item-editor-gap {
+  margin: 0 var(--space-1);
+  text-align: right;
+  color: var(--color-text-sub);
+  font-size: var(--font-xs);
+}
+
+/* 나눠 낼 때는 금액 자리에 내 몫을 보여 준다. */
+.tx-amount-total {
+  position: relative;
+  padding-top: 18px;
+}
+
+.tx-amount-caption {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+/* 직접 입력은 카테고리 → 금액 순이라, 금액 줄 오른쪽에 나눠 낸 인원을 붙인다. */
+.tx-amount-row {
+  display: flex;
+  align-self: stretch;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.tx-amount-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* 금액 아래에 기호 버튼이 떠도 따라 내려가지 않게, 금액 첫 줄 높이에 맞춰 위에 고정한다. */
+.tx-share {
+  flex: none;
+  align-items: center;
+  height: 48px;
+}
+
+.tx-amount-row:has(.tx-amount-total) .tx-share {
+  margin-top: 18px;
+}
+
+.tx-share .tx-stepper-value {
+  min-width: 2.6em;
+  text-align: center;
+  font-size: var(--font-sm);
+}
+
+.tx-share-paid {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: calc(var(--space-2) * -1);
+  color: var(--color-text-sub);
+  font-size: var(--font-sm);
+}
+
+.tx-share-paid strong {
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-amount.is-compact {
+  gap: 2px;
+  color: var(--color-text);
+  font-size: var(--font-md);
+  font-weight: 700;
+}
+
+.tx-amount.is-compact .tx-amount-unit {
+  font-size: var(--font-sm);
+}
+
+/* 카테고리도 가맹점 칸처럼 질문으로 묻고, 누르면 시트에서 고른다. */
+.category-row {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.category-row:active {
+  background: var(--color-pressed);
+}
+
+.category-row-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: var(--font-lg);
+  font-weight: 600;
+}
+
+.category-row-value strong {
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-row > svg {
+  flex: none;
+  color: var(--color-text-sub);
+}
+
+.category-row.is-empty .category-row-value {
+  color: var(--color-text-sub);
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+/* 처음 들어오면 이 시트부터 보이니, 손가락으로 고르기 쉽게 칩을 조금 키우고 시트를 넉넉히 쓴다. */
+.day-sheet.category-sheet {
+  min-height: 60dvh;
+}
+
+.category-sheet-body {
+  padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+}
+
+.category-sheet .category-chips {
+  gap: 10px var(--space-2);
+}
+
+.category-sheet .category-chip {
+  height: 42px;
+  padding: 0 14px 0 var(--space-2);
+  font-size: var(--font-md);
 }
