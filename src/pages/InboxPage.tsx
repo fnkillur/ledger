@@ -10,6 +10,7 @@ import type { CaptureItem } from '../db/database'
 import { useCategories, useCategoryIcons, useIgnoredCapturesQuery, usePendingCapturesQuery, usePersonName, useRecentInputs, useRules, useUncategorizedQuery } from '../db/hooks'
 import { saveRule, saveTransaction } from '../db/repository'
 import { suggestCategory } from '../domain/classify'
+import { formatForeign } from '../domain/notificationParser'
 import { UNCATEGORIZED, type Transaction } from '../domain/types'
 import { isCaptureSupported } from '../native/notificationCapture'
 import { IS_WEB_BUILD } from '../platform'
@@ -183,7 +184,7 @@ function CaptureCard({ capture, onRecord, onIgnore, onRestore }: CaptureCardProp
         <strong className={`amount amount-${parsed.kind}`}>
           {parsed.isCancel && '취소 '}
           {parsed.kind === '수입' ? '+' : ''}
-          {formatWon(parsed.amount)}
+          {parsed.foreign ? formatForeign(parsed.foreign) : formatWon(parsed.amount)}
         </strong>
         <span className="capture-merchant">{parsed.merchant || parsed.kind}</span>
       </div>

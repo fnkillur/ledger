@@ -1,5 +1,5 @@
 import { suggestCategory } from '../domain/classify'
-import { isSamePayment, parsePaymentNotification, type CapturedNotification, type ParsedPayment } from '../domain/notificationParser'
+import { formatForeign, isSamePayment, parsePaymentNotification, type CapturedNotification, type ParsedPayment } from '../domain/notificationParser'
 import { parsePastedPayment } from '../domain/pastedPayment'
 import { PEOPLE, UNCATEGORIZED, type Person, type Transaction } from '../domain/types'
 import { isCaptureSupported, NotificationCapture } from '../native/notificationCapture'
@@ -68,7 +68,7 @@ export const toTransactionInput = async (capture: CaptureItem, person: Person): 
     category: category ?? (capture.parsed.kind === '지출' ? UNCATEGORIZED : ''),
     excluded: false,
     source: '알림',
-    memo: capture.parsed.isCancel ? '결제 취소' : '',
+    memo: [capture.parsed.isCancel && '결제 취소', capture.parsed.foreign && formatForeign(capture.parsed.foreign)].filter(Boolean).join(' · '),
     rawText: capture.title ? `[${capture.appLabel}] ${capture.title}\n${capture.text}` : capture.text,
     scope: isPersonal ? '개인' : '공동',
   }

@@ -15,6 +15,8 @@ export type ParsedPayment = {
   merchant: string
   occurredAt: string
   isCancel: boolean
+  // 외화로 온 해외승인. 원화 금액은 청구 때 정해져서 amount는 0으로 두고 직접 적는다.
+  foreign?: { currency: string; amount: number }
 }
 
 // 카드사는 "12,000원", 삼성월렛은 "₩12,000", 해외 원화결제는 "KRW 20,991.00"처럼 쓴다.
@@ -34,6 +36,18 @@ export const findAmount = (text: string) => {
   }
   return null
 }
+
+const FOREIGN_AMOUNT_PATTERN = /해외승인.*?\b(?!KRW)([A-Z]{3})\s*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)/s
+
+export const findForeignAmount = (text: string) => {
+  const match = text.match(FOREIGN_AMOUNT_PATTERN)
+  if (!match) return null
+  const amount = Number(match[2].replace(/,/g, ''))
+  return amount > 0 ? { currency: match[1], amount } : null
+}
+
+export const formatForeign = ({ currency, amount }: { currency: string; amount: number }) =>
+  `${currency} ${amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 const PROMOTION_PATTERN = /쿠폰|이벤트|광고|혜택|할인받|당첨|\(광고\)/
 
@@ -73,16 +87,15 @@ const findMerchant = (text: string) => {
 
 export const parsePaymentText = (text: string, occurredAt: string): ParsedPayment | null => {
   const kind = detectKind(text)
-  const amount = findAmount(text)
-  if (!kind || amount === null) return null
+  if (!kind) return null
+  const payment = { kind, merchant: findMerchant(text), occurredAt, isCancel: /취소/.test(text) }
 
-  return {
-    kind,
-    amount,
-    merchant: findMerchant(text),
-    occurredAt,
-    isCancel: /취소/.test(text),
-  }
+  const amount = findAmount(text)
+  if (amount !== null) return { ...payment, amount }
+
+  const foreign = findForeignAmount(text)
+  if (foreign) return { ...payment, amount: 0, foreign }
+  return null
 }
 
 export const parsePaymentNotification = (notification: CapturedNotification) =>
@@ -91,10 +104,13 @@ export const parsePaymentNotification = (notification: CapturedNotification) =>
 const DUPLICATE_WINDOW_MS = 2 * 60 * 1000
 
 // 카드사 푸시, 알림톡, 토스가 같은 결제를 각각 알려주므로 금액·구분·시각이 가까우면 같은 거래로 본다.
-export const isSamePayment = (
-  left: Pick<ParsedPayment, 'kind' | 'amount' | 'occurredAt'>,
-  right: Pick<ParsedPayment, 'kind' | 'amount' | 'occurredAt'>,
-) =>
+type ComparedPayment = Pick<ParsedPayment, 'kind' | 'amount' | 'occurredAt' | 'foreign'>
+
+const sameForeign = (left: ComparedPayment, right: ComparedPayment) =>
+  left.foreign?.currency === right.foreign?.currency && left.foreign?.amount === right.foreign?.amount
+
+export const isSamePayment = (left: ComparedPayment, right: ComparedPayment) =>
   left.kind === right.kind &&
   left.amount === right.amount &&
+  sameForeign(left, right) &&
   Math.abs(Date.parse(left.occurredAt) - Date.parse(right.occurredAt)) <= DUPLICATE_WINDOW_MS

@@ -23,6 +23,11 @@ public class PaymentTextTest {
     }
 
     @Test
+    public void 외화로_온_해외승인도_받는다() {
+        assertTrue(PaymentText.hasAmount("해외승인 AUD 25.50 11/5 14:59"));
+    }
+
+    @Test
     public void 금액이_없으면_결제_알림이_아니다() {
         assertFalse(PaymentText.hasAmount("새 메시지가 도착했어요"));
     }
