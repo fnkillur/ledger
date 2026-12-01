@@ -57,7 +57,7 @@ const CATEGORY_VISUALS: Record<string, [Icon, Tone]> = {
   부모님용돈: [HandHeartIcon, 'pink'],
   선물: [GiftIcon, 'pink'],
   교육: [BookOpenIcon, 'blue'],
-  축의금: [EnvelopeIcon, 'pink'],
+  '축의금·조의금': [EnvelopeIcon, 'pink'],
   카드대금: [CreditCardIcon, 'gray'],
   '카테고리 없음': [QuestionIcon, 'gray'],
   '저축·투자': [PiggyBankIcon, 'green'],

@@ -58,7 +58,7 @@ const DEFAULT_CATEGORIES = [
   ['지출', '부모님용돈', '👵'],
   ['지출', '선물', '🎁'],
   ['지출', '교육', '📚', { personal: true }],
-  ['지출', '축의금', '💐'],
+  ['지출', '축의금·조의금', '💐'],
   ['지출', '카드대금', '💳', { fixed: true }],
   ['지출', '카테고리 없음', '❔'],
   ['수입', '월급', '💼'],
@@ -268,6 +268,36 @@ function migrateMealCategories() {
   upsert_(ruleSheet, '키워드', rules)
 
   Logger.log('식비 → 외식: 기록 %s건, 규칙 %s개', changed.length, rules.length)
+  return { transactions: changed.length, rules: rules.length }
+}
+
+// 축의금을 조의금까지 담는 이름으로 바꾸고 지난 기록과 분류 규칙도 옮긴다. 편집기에서 한 번만 실행한다.
+function migrateCondolenceCategory() {
+  const from = '축의금'
+  const to = '축의금·조의금'
+  const book = SpreadsheetApp.getActive()
+  const now = new Date().toISOString()
+
+  const categorySheet = book.getSheetByName(SHEETS.categories)
+  const values = categorySheet.getDataRange().getValues()
+  const nameColumn = values[0].indexOf('이름')
+  const categoryRow = values.findIndex(row => row[nameColumn] === from)
+  if (categoryRow > 0) categorySheet.getRange(categoryRow + 1, nameColumn + 1).setValue(to)
+
+  const transactionSheet = book.getSheetByName(SHEETS.transactions)
+  const changed = readObjects_(transactionSheet)
+    .map(fromRow_)
+    .filter(item => item.category === from)
+    .map(item => ({ ...item, category: to, updatedAt: now }))
+  upsert_(transactionSheet, 'id', changed.map(item => toRow_(item, now)))
+
+  const ruleSheet = book.getSheetByName(SHEETS.rules)
+  const rules = readObjects_(ruleSheet)
+    .filter(row => String(row['카테고리']) === from)
+    .map(row => [String(row['키워드']), to, now, now])
+  upsert_(ruleSheet, '키워드', rules)
+
+  Logger.log('%s → %s: 카테고리 %s, 기록 %s건, 규칙 %s개', from, to, categoryRow > 0 ? '변경' : '없음', changed.length, rules.length)
   return { transactions: changed.length, rules: rules.length }
 }
 
