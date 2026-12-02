@@ -415,7 +415,6 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
         ) : (
           <CategoryPicker
             categories={kindCategories}
-            recent={recent.categories}
             value={draft.category}
             placeholder="어떻게 분류할까요?"
             isInitiallyOpen={isNewManual && initial.category === ''}
@@ -632,7 +631,6 @@ function ReceiptPanel({ receipt, groups, amount, categories, onMove }: ReceiptPa
             <CategoryChips
               categories={categories.filter(category => !category.excluded && category.name !== UNCATEGORIZED)}
               value={movingItem.category}
-              isInitiallyExpanded
               onChange={category => {
                 onMove(receipt.items.indexOf(movingItem), category)
                 setMovingItem(null)

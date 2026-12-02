@@ -4253,9 +4253,17 @@ button.pill-input {
   color: var(--color-primary);
 }
 
-.category-chip.is-more {
-  padding: 0 var(--space-3);
+.category-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.category-group-label {
+  margin: 0 0 var(--space-2);
   color: var(--color-text-sub);
+  font-size: var(--font-xs);
+  font-weight: 600;
 }
 
 .form-row-text {

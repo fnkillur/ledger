@@ -8,7 +8,6 @@ import useSheetDrag from './useSheetDrag'
 
 type CategoryPickerProps = {
   categories: Category[]
-  recent: string[]
   value: string
   placeholder: string
   // 새로 직접 적을 때는 카테고리부터 고르게 시트를 먼저 띄운다.
@@ -16,7 +15,7 @@ type CategoryPickerProps = {
   onChange: (category: string) => void
 }
 
-function CategoryPicker({ categories, recent, value, placeholder, isInitiallyOpen = false, onChange }: CategoryPickerProps) {
+function CategoryPicker({ categories, value, placeholder, isInitiallyOpen = false, onChange }: CategoryPickerProps) {
   const [isSheetOpen, setIsSheetOpen] = useState(isInitiallyOpen)
 
   const selected = categories.find(category => category.name === value)
@@ -42,7 +41,7 @@ function CategoryPicker({ categories, recent, value, placeholder, isInitiallyOpe
         </button>
       </div>
       {isSheetOpen && (
-        <CategorySheet title={placeholder} categories={categories} recent={recent} value={value} onPick={onChange} onClose={() => setIsSheetOpen(false)} />
+        <CategorySheet title={placeholder} categories={categories} value={value} onPick={onChange} onClose={() => setIsSheetOpen(false)} />
       )}
     </>
   )
@@ -51,14 +50,13 @@ function CategoryPicker({ categories, recent, value, placeholder, isInitiallyOpe
 type CategorySheetProps = {
   title: string
   categories: Category[]
-  recent: string[]
   value: string
   onPick: (category: string) => void
   onClose: () => void
 }
 
 // 고르면 바로 값은 바꾸고, 시트는 다른 시트처럼 아래로 내려가며 닫는다.
-function CategorySheet({ title, categories, recent, value, onPick, onClose }: CategorySheetProps) {
+function CategorySheet({ title, categories, value, onPick, onClose }: CategorySheetProps) {
   const sheetRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const { close, isClosing, handleProps } = useSheetDrag({ sheetRef, scrollRef, onClose })
@@ -78,7 +76,7 @@ function CategorySheet({ title, categories, recent, value, onPick, onClose }: Ca
           <h2>{title}</h2>
         </div>
         <div ref={scrollRef} className="day-sheet-scroll category-sheet-body">
-          <CategoryChips categories={categories} recent={recent} value={value} isInitiallyExpanded iconSize={18} onChange={handlePick} />
+          <CategoryChips categories={categories} value={value} iconSize={18} onChange={handlePick} />
         </div>
       </div>
     </div>
