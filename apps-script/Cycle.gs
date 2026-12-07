@@ -1,7 +1,7 @@
 // 주기 항목을 시트에 저장한다. 마지막 날·예약 계산은 앱이 캘린더 일정으로 한다.
-// 일정키워드·기준일은 나중에 더한 열이라 맨 끝에 둔다.
-const CYCLE_COLUMNS = ['id', '이름', '아이콘', '대상', '주기수', '주기단위', '연결카테고리', '연결가맹점', '연결사람', '알림', '알림시점', '경과알림일', '메모', '삭제', '수정시각', '동기화시각', '일정키워드', '기준일']
-const CYCLE_ADDED_COLUMNS = ['일정키워드', '기준일']
+// 일정키워드·기준일·자동넘김은 나중에 더한 열이라 맨 끝에 둔다.
+const CYCLE_COLUMNS = ['id', '이름', '아이콘', '대상', '주기수', '주기단위', '연결카테고리', '연결가맹점', '연결사람', '알림', '알림시점', '경과알림일', '메모', '삭제', '수정시각', '동기화시각', '일정키워드', '기준일', '자동넘김']
+const CYCLE_ADDED_COLUMNS = ['일정키워드', '기준일', '자동넘김']
 
 function cycleSheet_(book) {
   const sheet = ensureSheet_(book, SHEETS.cycles, CYCLE_COLUMNS, ['id', '이름', '아이콘', '메모', '수정시각', '동기화시각', '일정키워드', '기준일'])
@@ -46,6 +46,7 @@ function toCycleRow_(item, syncedAt) {
     syncedAt,
     item.keyword || '',
     item.anchor || '',
+    item.rollsOver === true,
   ]
 }
 
@@ -58,6 +59,7 @@ function fromCycleRow_(row) {
     keyword: cycleText_(row['일정키워드']),
     anchor: cycleDateText_(row['기준일']) || null,
     period: row['주기수'] === '' ? null : { amount: Number(row['주기수']), unit: cycleText_(row['주기단위']) },
+    rollsOver: row['자동넘김'] === true,
     memo: cycleText_(row['메모']),
     deleted: row['삭제'] === true,
     updatedAt: cycleText_(row['수정시각']),

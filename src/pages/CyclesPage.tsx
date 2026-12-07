@@ -31,10 +31,10 @@ const saveShowsOthers = (value: boolean) => {
 }
 
 const PRESETS: CycleInput[] = [
-  { name: '수건 교체', icon: '🧺', target: '공동', keyword: '수건', anchor: null, period: { amount: 1, unit: 'year' }, memo: '' },
-  { name: '정수기 필터 교체', icon: '💧', target: '공동', keyword: '정수기', anchor: null, period: { amount: 6, unit: 'month' }, memo: '' },
-  { name: '칫솔 교체', icon: '🪥', target: '공동', keyword: '칫솔', anchor: null, period: { amount: 3, unit: 'month' }, memo: '' },
-  { name: '치과', icon: '🦷', target: '공동', keyword: '치과', anchor: null, period: null, memo: '' },
+  { name: '수건 교체', icon: '🧺', target: '공동', keyword: '수건', anchor: null, period: { amount: 1, unit: 'year' }, rollsOver: false, memo: '' },
+  { name: '정수기 필터 교체', icon: '💧', target: '공동', keyword: '정수기', anchor: null, period: { amount: 6, unit: 'month' }, rollsOver: false, memo: '' },
+  { name: '칫솔 교체', icon: '🪥', target: '공동', keyword: '칫솔', anchor: null, period: { amount: 3, unit: 'month' }, rollsOver: false, memo: '' },
+  { name: '치과', icon: '🦷', target: '공동', keyword: '치과', anchor: null, period: null, rollsOver: false, memo: '' },
 ]
 
 const todayKey = () => toDateKey(new Date().toISOString())

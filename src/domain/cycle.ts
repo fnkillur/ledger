@@ -15,6 +15,8 @@ export type CycleItem = {
   // 주기 있는 항목의 첫 회차(처음 한 날). 회차는 여기서 주기만큼씩 달력에 고정된다. 비면 마지막 일정을 쓴다.
   anchor: string | null
   period: CyclePeriod | null
+  // 켜면 캘린더 일정을 보지 않고, 날짜가 지나면 한 것으로 치고 다음 회차로 넘어간다.
+  rollsOver: boolean
   memo: string
   deleted: boolean
   updatedAt: string
@@ -37,7 +39,7 @@ export type CycleState = {
 const MONTHS_PER_UNIT: Record<CycleUnit, number> = { day: 1 / 30, week: 7 / 30, month: 1, year: 12 }
 
 export const longestPeriodMonths = (items: CycleItem[]) =>
-  Math.max(0, ...items.filter(item => !item.deleted && item.period).map(item => Math.ceil(item.period!.amount * MONTHS_PER_UNIT[item.period!.unit])))
+  Math.max(0, ...items.filter(item => !item.deleted && item.period && !item.rollsOver).map(item => Math.ceil(item.period!.amount * MONTHS_PER_UNIT[item.period!.unit])))
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000
@@ -81,7 +83,7 @@ const isTargetMatched = (item: CycleItem, target: CalendarTarget) => {
 }
 
 export const matchesCycleEvent = (item: CycleItem, event: CycleEvent) =>
-  isTargetMatched(item, event.target) && searchWord(item) !== '' && normalize(event.title).includes(searchWord(item))
+  !item.rollsOver && isTargetMatched(item, event.target) && searchWord(item) !== '' && normalize(event.title).includes(searchWord(item))
 
 // 회차보다 이만큼 일찍 해도 그 회차를 한 것으로 본다(짧은 주기는 주기의 절반까지).
 const EARLY_DAYS = 7
@@ -103,7 +105,16 @@ const coveredIndex = (anchor: string, period: CyclePeriod, doneDates: string[]) 
     }, 0)
 }
 
+const rolledState = (anchor: string, period: CyclePeriod, today: string): CycleState => {
+  let index = 1
+  while (dueAt(anchor, period, index) < today) index += 1
+  const nextDate = dueAt(anchor, period, index)
+  return { lastDate: dueAt(anchor, period, index - 1), reservation: null, nextDate, isReservedNext: false, days: daysBetween(today, nextDate) }
+}
+
 export const cycleState = (item: CycleItem, events: CycleEvent[], today: string): CycleState => {
+  if (item.rollsOver && item.period && item.anchor) return rolledState(item.anchor, item.period, today)
+
   const dates = events.filter(event => matchesCycleEvent(item, event)).map(event => eventDateKey(event.start))
   const doneDates = dates.filter(date => date <= today)
   const doneDate = doneDates.reduce<string | null>((latest, date) => (!latest || date > latest ? date : latest), null)
@@ -145,6 +156,7 @@ export const cycleFromEvent = (title: string, target: CalendarTarget): CycleInpu
   keyword: title.trim(),
   anchor: null,
   period: null,
+  rollsOver: false,
   memo: '',
 })
 

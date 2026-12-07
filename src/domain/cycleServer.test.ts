@@ -26,6 +26,7 @@ describe('Cycle.gs 시트 행', () => {
       keyword: '정수기',
       anchor: '2026-03-26',
       period: { amount: 6, unit: 'month' },
+      rollsOver: true,
       memo: '',
       deleted: false,
       updatedAt: '2026-11-04T00:00:00.000Z',
@@ -44,6 +45,7 @@ describe('Cycle.gs 시트 행', () => {
       keyword: '',
       anchor: null,
       period: null,
+      rollsOver: false,
       memo: '메모',
       deleted: true,
       updatedAt: '2026-11-04T00:00:00.000Z',
@@ -65,6 +67,12 @@ describe('Cycle.gs 시트 행', () => {
     const columns = server.CYCLE_COLUMNS.filter(column => column !== '일정키워드' && column !== '기준일')
     const row = (server.toCycleRow_({ id: 'c3', name: '치과', icon: '', target: '공동', keyword: '', period: null, memo: '', deleted: false, updatedAt: 'u' }, 'now') as unknown[]).slice(0, columns.length)
     expect(server.fromCycleRow_(toObject(columns, row))).toMatchObject({ keyword: '', anchor: null })
+  })
+
+  it('자동넘김 열이 없던 옛 행은 캘린더 일정으로 세는 항목으로 읽는다', () => {
+    const columns = server.CYCLE_COLUMNS.filter(column => column !== '자동넘김')
+    const row = (server.toCycleRow_({ id: 'c6', name: '치과', icon: '', target: '공동', keyword: '', period: null, memo: '', deleted: false, updatedAt: 'u' }, 'now') as unknown[]).slice(0, columns.length)
+    expect(server.fromCycleRow_(toObject(columns, row))).toMatchObject({ rollsOver: false })
   })
 })
 

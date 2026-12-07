@@ -47,6 +47,25 @@ describe('cycleState (앱·서버 공통 사례)', () => {
   })
 })
 
+describe('cycleState (자동으로 넘기는 항목)', () => {
+  const towel = { id: 't', name: '수건 교체', icon: '', target: '공동', keyword: '', anchor: '2026-01-10', period: { amount: 3, unit: 'month' }, rollsOver: true, memo: '', deleted: false, updatedAt: '' } as CycleItem
+
+  it('회차 날까지는 그 회차를 보여 주고, 지나면 다음 회차로 넘어간다', () => {
+    expect(cycleState(towel, [], '2026-04-09')).toMatchObject({ lastDate: '2026-01-10', nextDate: '2026-04-10', days: 1 })
+    expect(cycleState(towel, [], '2026-04-10')).toMatchObject({ lastDate: '2026-01-10', nextDate: '2026-04-10', days: 0 })
+    expect(cycleState(towel, [], '2026-04-11')).toMatchObject({ lastDate: '2026-04-10', nextDate: '2026-07-10', days: 90 })
+  })
+
+  it('캘린더 일정은 보지 않는다', () => {
+    const events: CycleEvent[] = [
+      { title: '수건 교체', start: '2026-03-01', target: '공동' },
+      { title: '수건 교체', start: '2026-05-20', target: '공동' },
+    ]
+    expect(cycleState(towel, events, '2026-04-01')).toEqual({ lastDate: '2026-01-10', reservation: null, nextDate: '2026-04-10', isReservedNext: false, days: 9 })
+    expect(findCycleForEvent([towel], events[0])).toBeNull()
+  })
+})
+
 describe('visibleCycles', () => {
   const row = (id: string, target: CycleItem['target']) => ({ item: { id, target } as CycleItem })
   const rows = [row('shared', '공동'), row('mine', '쿠리만쥬'), row('yours', '우사기')]

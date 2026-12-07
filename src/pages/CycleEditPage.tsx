@@ -29,6 +29,7 @@ const emptyDraft = (): CycleInput => ({
   keyword: '',
   anchor: todayKey(),
   period: { amount: 6, unit: 'month' },
+  rollsOver: false,
   memo: '',
 })
 
@@ -66,7 +67,9 @@ function CycleForm({ initial, item }: CycleFormProps) {
 
   const goBack = () => (location.key === 'default' ? navigate('/cycles', { replace: true }) : navigate(-1))
 
-  const togglePeriod = () => update(draft.period ? { period: null, anchor: null } : { period: { amount: 6, unit: 'month' }, anchor: todayKey() })
+  const togglePeriod = () => update(draft.period ? { period: null, anchor: null, rollsOver: false } : { period: { amount: 6, unit: 'month' }, anchor: todayKey() })
+
+  const toggleRollsOver = () => update(draft.rollsOver ? { rollsOver: false } : { rollsOver: true, anchor: draft.anchor ?? todayKey() })
 
   const handleSave = async () => {
     if (error) return
@@ -153,6 +156,14 @@ function CycleForm({ initial, item }: CycleFormProps) {
               onTime={() => {}}
             />
           )}
+          {draft.period && (
+            <SwitchRow
+              label="자동으로 넘기기"
+              hint={draft.rollsOver ? '날짜가 지나면 한 걸로 보고 다음 회차로 넘어가요' : '캘린더 일정으로 한 날을 확인해요'}
+              checked={draft.rollsOver}
+              onToggle={toggleRollsOver}
+            />
+          )}
           {draft.period && draft.anchor === null && (
             <div className="form-row">
               <span className="form-row-text">
@@ -166,22 +177,24 @@ function CycleForm({ initial, item }: CycleFormProps) {
           )}
         </section>
 
-        <section className="form-group">
-          <div className="form-row">
-            <span className="form-row-text">
-              일정 제목에 들어간 말
-              <small>캘린더에서 이 말이 든 일정을 마지막으로 한 날로 봐요</small>
-            </span>
-            <input
-              className="tx-memo"
-              aria-label="일정 제목에 들어간 말"
-              placeholder={draft.name.trim() || '항목 이름'}
-              enterKeyHint="done"
-              value={draft.keyword}
-              onChange={event => update({ keyword: event.target.value })}
-            />
-          </div>
-        </section>
+        {!draft.rollsOver && (
+          <section className="form-group">
+            <div className="form-row">
+              <span className="form-row-text">
+                일정 제목에 들어간 말
+                <small>캘린더에서 이 말이 든 일정을 마지막으로 한 날로 봐요</small>
+              </span>
+              <input
+                className="tx-memo"
+                aria-label="일정 제목에 들어간 말"
+                placeholder={draft.name.trim() || '항목 이름'}
+                enterKeyHint="done"
+                value={draft.keyword}
+                onChange={event => update({ keyword: event.target.value })}
+              />
+            </div>
+          </section>
+        )}
 
         <section className="form-group">
           <div className="form-row">
