@@ -197,7 +197,7 @@ const seriesTargets = async (ref: CalendarEventRef, scope: RepeatScope) => {
 }
 
 const applyLocalSave = async (input: CalendarEventInput, scope: RepeatScope | undefined, localId: string | undefined) => {
-  const fields = { title: input.title, target: input.target, allDay: input.allDay, start: input.start, end: input.end }
+  const fields = { title: input.title, target: input.target, allDay: input.allDay, start: input.start, end: input.end, ...(input.stops ? { stops: input.stops } : {}) }
   const ref = input.ref
   if (!ref) {
     await db.calendarEvents.put({ id: localId!, seriesId: null, originalStart: null, repeat: input.repeat, ...fields })

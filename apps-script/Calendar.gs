@@ -305,6 +305,8 @@ function updateWhole_(calendar, eventId, input, withRecurrence) {
     },
   })
   if (withRecurrence && !next.recurrence) delete merged.recurrence
+  // 도시 구간을 모르는 옛 앱은 stops를 보내지 않는다. 그때는 저장된 값을 그대로 둔다.
+  if (Array.isArray(input.stops) && !next.extendedProperties.private.stops) delete merged.extendedProperties.private.stops
   return Calendar.Events.update(merged, calendar, eventId)
 }
 
@@ -325,10 +327,15 @@ function shiftToSeriesStart_(input, master, ref) {
   const dayShift = daysBetween_(dateKeyOf_(ref.start || ref.originalStart), dateKeyOf_(input.start))
   const seriesStartDay = addDays_(dateKeyOfEventTime_(master.start), dayShift)
   const lengthDays = daysBetween_(dateKeyOf_(input.start), dateKeyOf_(input.end))
-  if (input.allDay) return Object.assign({}, input, { start: seriesStartDay, end: addDays_(seriesStartDay, lengthDays) })
+  const toSeries = daysBetween_(dateKeyOf_(input.start), seriesStartDay)
+  const stops = Array.isArray(input.stops)
+    ? input.stops.map(stop => Object.assign({}, stop, { start: addDays_(stop.start, toSeries), end: addDays_(stop.end, toSeries) }))
+    : input.stops
+  if (input.allDay) return Object.assign({}, input, { start: seriesStartDay, end: addDays_(seriesStartDay, lengthDays), stops })
   return Object.assign({}, input, {
     start: `${seriesStartDay}T${timeOf_(input.start)}+09:00`,
     end: `${addDays_(seriesStartDay, lengthDays)}T${timeOf_(input.end)}+09:00`,
+    stops,
   })
 }
 
@@ -359,6 +366,8 @@ function toEventResource_(input, withRecurrence) {
     colorId: TARGET_COLOR_IDS[target],
     extendedProperties: { private: { target } },
   }
+  const stops = Array.isArray(input.stops) ? encodeStops_(input.stops, dateKeyOf_(input.start), dateKeyOf_(input.end)) : ''
+  if (stops) resource.extendedProperties.private.stops = stops
   if (!withRecurrence) return resource
   if (Array.isArray(input.recurrence)) resource.recurrence = input.recurrence.filter(line => /^(RRULE|EXDATE|RDATE)[:;]/.test(String(line))).map(String)
   else if (input.rrule) resource.recurrence = [String(input.rrule).startsWith('RRULE:') ? String(input.rrule) : `RRULE:${input.rrule}`]
@@ -379,6 +388,36 @@ function toCalendarEvent_(item, repeatBySeries) {
     end: allDay ? addDays_(item.end.date, -1) : item.end.dateTime,
     target: CALENDAR_TARGETS.includes(target) ? target : '없음',
     repeat: item.recurringEventId ? repeatBySeries[item.recurringEventId] : repeatOf_(item.recurrence),
+    stops: decodeStops_(
+      item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.stops,
+      dateKeyOfEventTime_(item.start),
+      allDay ? addDays_(item.end.date, -1) : dateKeyOf_(item.end.dateTime),
+    ),
+  }
+}
+
+// 도시 구간은 일정 첫날부터 며칠째인지로 적어 둔다. 일정을 옮기거나 반복해도 구간이 같이 따라간다.
+const STOP_LIMIT = 12
+const STOP_NAME_LIMIT = 20
+
+function encodeStops_(stops, start, end) {
+  const lastOffset = daysBetween_(start, end)
+  const rows = stops
+    .filter(stop => stop && String(stop.name || '').trim() && isDateKey_(stop.start) && isDateKey_(stop.end))
+    .map(stop => [String(stop.name).trim().slice(0, STOP_NAME_LIMIT), Math.max(0, daysBetween_(start, stop.start)), Math.min(lastOffset, daysBetween_(start, stop.end))])
+    .filter(row => row[1] <= row[2])
+    .slice(0, STOP_LIMIT)
+  return rows.length > 0 ? JSON.stringify(rows) : ''
+}
+
+function decodeStops_(value, start, end) {
+  if (!value) return []
+  try {
+    return JSON.parse(value)
+      .map(row => ({ name: String(row[0]), start: addDays_(start, Number(row[1])), end: addDays_(start, Number(row[2])) }))
+      .filter(stop => stop.name && stop.start <= stop.end && stop.end <= end)
+  } catch (error) {
+    return []
   }
 }
 

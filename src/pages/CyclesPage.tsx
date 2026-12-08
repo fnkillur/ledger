@@ -83,8 +83,8 @@ function CyclesPage() {
       <header className="period-header">
         <div className="period-header-row">
           <h1 className="cycles-title">챙길 것</h1>
+          <CalendarModeSwitch mode="주기" />
         </div>
-        <CalendarModeSwitch mode="주기" />
       </header>
 
       <main className="page-content cycles-content">

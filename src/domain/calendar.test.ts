@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { changedMonths, dayTone, eventsOnDay, gridRange, monthGrid, monthRuns, monthsAround, targetLabel, weekLayout, type CalendarChange, type CalendarEvent } from './calendar'
+import { changedMonths, chipTitle, dayTone, eventsOnDay, gridRange, monthGrid, monthRuns, monthsAround, normalizeStops, stopsOnDay, targetLabel, weekLayout, withStopBars, type CalendarChange, type CalendarEvent } from './calendar'
 
 const event = (overrides: Partial<CalendarEvent>): CalendarEvent => ({
   id: 'event',
@@ -91,13 +91,25 @@ describe('dayTone', () => {
   })
 })
 
+describe('chipTitle', () => {
+  it('생일·생신으로 끝나는 제목은 끝말을 케이크로 줄인다', () => {
+    expect(chipTitle('장모님생신')).toBe('장모님🎂')
+    expect(chipTitle('정윤이 생일')).toBe('정윤이🎂')
+  })
+
+  it('다른 제목과 생일이 중간에 든 제목은 그대로 둔다', () => {
+    expect(chipTitle('마트 휴무')).toBe('마트 휴무')
+    expect(chipTitle('생일 선물 사기')).toBe('생일 선물 사기')
+  })
+})
+
 describe('weekLayout', () => {
   const week = monthGrid('2026-10')[1]
 
   it('여러 날 일정은 주 안에서 한 막대로, 주를 넘으면 잘린 쪽을 표시한다', () => {
     const trip = event({ id: 'trip', allDay: true, start: '2026-10-02', end: '2026-10-06' })
 
-    expect(weekLayout(week, [trip], 3).bars).toEqual([{ event: trip, startColumn: 0, span: 3, lane: 0, continuesBefore: true, continuesAfter: false }])
+    expect(weekLayout(week, [trip], 3).bars).toEqual([{ event: trip, startColumn: 0, span: 3, row: 0, rowSpan: 2, continuesBefore: true, continuesAfter: false }])
   })
 
   it('겹치는 일정은 다른 줄에 놓고, 긴 일정을 먼저 놓는다', () => {
@@ -105,17 +117,67 @@ describe('weekLayout', () => {
     const long = event({ id: 'long', allDay: true, start: '2026-10-05', end: '2026-10-07' })
     const later = event({ id: 'later', allDay: true, start: '2026-10-07', end: '2026-10-07' })
 
-    const lanes = Object.fromEntries(weekLayout(week, [single, long, later], 3).bars.map(bar => [bar.event.id, bar.lane]))
-    expect(lanes).toEqual({ long: 0, single: 1, later: 1 })
+    const rows = Object.fromEntries(weekLayout(week, [single, long, later], 6).bars.map(bar => [bar.event.id, bar.row]))
+    expect(rows).toEqual({ long: 0, single: 2, later: 2 })
+  })
+
+  it('지난주에서 넘어온 일정은 하루만 남아도 이번 주 첫날 시작한 긴 일정보다 위에 놓는다', () => {
+    const carried = event({ id: 'carried', allDay: true, start: '2026-10-01', end: '2026-10-04' })
+    const fresh = event({ id: 'fresh', allDay: true, start: '2026-10-04', end: '2026-10-08' })
+
+    const rows = Object.fromEntries(weekLayout(week, [fresh, carried], 6).bars.map(bar => [bar.event.id, bar.row]))
+    expect(rows).toEqual({ carried: 0, fresh: 2 })
   })
 
   it('줄이 모자라면 마지막 줄은 +N 자리로 비우고 날짜별로 숨은 개수를 센다', () => {
     const items = ['a', 'b', 'c'].map(id => event({ id, allDay: true, start: '2026-10-05', end: '2026-10-05' }))
 
-    const layout = weekLayout(week, items, 2)
+    const layout = weekLayout(week, items, 4)
     expect(layout.bars.map(bar => bar.event.id)).toEqual(['a'])
     expect(layout.hidden[1]).toBe(2)
-    expect(layout.moreLane).toBe(1)
+    expect(layout.moreRow).toBe(2)
+  })
+})
+
+describe('도시 구간', () => {
+  const trip = event({
+    id: 'trip',
+    allDay: true,
+    start: '2026-10-05',
+    end: '2026-10-14',
+    stops: [
+      { name: '퍼스', start: '2026-10-08', end: '2026-10-14' },
+      { name: '시드니', start: '2026-10-05', end: '2026-10-08' },
+    ],
+  })
+
+  it('달력에는 여행 아래에 도시별 막대를 따로 놓고, 이동하는 날은 두 도시가 줄을 나눠 쓴다', () => {
+    const bars = weekLayout(monthGrid('2026-10')[1], withStopBars([trip]), 8).bars
+
+    expect(bars.map(bar => [bar.event.title, bar.startColumn, bar.span, bar.row])).toEqual([
+      [trip.title, 1, 6, 0],
+      ['시드니', 1, 4, 2],
+      ['퍼스', 4, 3, 4],
+    ])
+  })
+
+  it('이동하는 날에는 지나는 도시를 순서대로 알려 준다', () => {
+    expect(stopsOnDay(trip, '2026-10-08').map(stop => stop.name)).toEqual(['시드니', '퍼스'])
+    expect(stopsOnDay(trip, '2026-10-09').map(stop => stop.name)).toEqual(['퍼스'])
+  })
+
+  it('저장할 때 일정 밖은 잘라 내고, 이틀 넘게 겹치면 이동하는 하루만 겹치게 한다', () => {
+    const stops = [
+      { name: ' 퍼스 ', start: '2026-10-07', end: '2026-10-20' },
+      { name: '시드니', start: '2026-10-01', end: '2026-10-09' },
+      { name: '', start: '2026-10-05', end: '2026-10-06' },
+      { name: '멜버른', start: '2026-10-20', end: '2026-10-22' },
+    ]
+
+    expect(normalizeStops(stops, '2026-10-05', '2026-10-14')).toEqual([
+      { name: '시드니', start: '2026-10-05', end: '2026-10-07' },
+      { name: '퍼스', start: '2026-10-07', end: '2026-10-14' },
+    ])
   })
 })
 

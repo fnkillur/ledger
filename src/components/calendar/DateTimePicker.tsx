@@ -112,11 +112,12 @@ export function DateTimeRow({ label, pickerId, date, time, minDate, showTime, is
 type CalendarPickerProps = {
   value: string
   min?: string
+  max?: string
   onChange: (dateKey: string) => void
 }
 
 // 안드로이드 기본 날짜 창 대신, 아이폰 캘린더처럼 행 아래에 펼쳐지는 달력.
-export function CalendarPicker({ value, min, onChange }: CalendarPickerProps) {
+export function CalendarPicker({ value, min, max, onChange }: CalendarPickerProps) {
   const [monthKey, setMonthKey] = useState(value.slice(0, 7))
   const [todayKey] = useState(() => toDateKey(new Date().toISOString()))
 
@@ -146,7 +147,7 @@ export function CalendarPicker({ value, min, onChange }: CalendarPickerProps) {
           if (!day.startsWith(monthKey)) return <span key={day} />
           const className = ['calendar-picker-day', day === value ? 'is-selected' : '', day === todayKey ? 'is-today' : ''].filter(Boolean).join(' ')
           return (
-            <button key={day} type="button" className={className} disabled={!!min && day < min} onClick={() => onChange(day)}>
+            <button key={day} type="button" className={className} disabled={(!!min && day < min) || (!!max && day > max)} onClick={() => onChange(day)}>
               {Number(day.slice(8))}
             </button>
           )

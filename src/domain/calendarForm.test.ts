@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent } from './calendar'
-import { applySuggestion, canSaveForm, changeTarget, formatDatePill, formatTimePill, formFromEvent, moveStart, newForm, titleSuggestions, toEventInput } from './calendarForm'
+import { addStop, applySuggestion, canSaveForm, changeTarget, formatDatePill, formatTimePill, formFromEvent, moveStart, newForm, titleSuggestions, toEventInput } from './calendarForm'
 
 describe('newForm', () => {
   it('고른 날짜에 다음 정시부터 1시간, 대상은 이 폰의 사람', () => {
@@ -65,7 +65,36 @@ describe('formFromEvent', () => {
       endDate: '2026-10-10',
       endTime: '01:00',
       repeat: 'weekly',
+      stops: [],
     })
+  })
+})
+
+describe('도시 구간', () => {
+  const trip = {
+    ...newForm('2026-10-05', '공동', new Date(2026, 9, 1, 14)),
+    title: '호주',
+    allDay: true,
+    endDate: '2026-10-14',
+    stops: [{ name: '시드니', start: '2026-10-05', end: '2026-10-08' }],
+  }
+
+  it('새 도시는 앞 도시가 끝나는 날부터 일정 끝까지로 넣는다', () => {
+    expect(addStop(trip).stops[1]).toEqual({ name: '', start: '2026-10-08', end: '2026-10-14' })
+    expect(addStop({ ...trip, stops: [] }).stops).toEqual([{ name: '', start: '2026-10-05', end: '2026-10-14' }])
+  })
+
+  it('일정 시작을 옮기면 도시 구간도 같은 날수만큼 옮긴다', () => {
+    expect(moveStart(trip, { startDate: '2026-10-07' })).toMatchObject({
+      endDate: '2026-10-16',
+      stops: [{ name: '시드니', start: '2026-10-07', end: '2026-10-10' }],
+    })
+  })
+
+  it('하루짜리 일정으로 바꾸면 도시 구간을 비워서 보내고, 시간이 있는 여러 날 일정은 그대로 보낸다', () => {
+    expect(toEventInput(trip).stops).toEqual([{ name: '시드니', start: '2026-10-05', end: '2026-10-08' }])
+    expect(toEventInput({ ...trip, endDate: '2026-10-05' }).stops).toEqual([])
+    expect(toEventInput({ ...trip, allDay: false }).stops).toEqual([{ name: '시드니', start: '2026-10-05', end: '2026-10-08' }])
   })
 })
 

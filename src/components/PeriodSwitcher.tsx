@@ -11,9 +11,10 @@ type PeriodSwitcherProps = {
   // 캘린더는 미래·먼 과거 달도 보고, 월 단위로만 움직인다.
   monthOnly?: boolean
   unbounded?: boolean
+  hasCaret?: boolean
 }
 
-function PeriodSwitcher({ period, onChange, monthOnly = false, unbounded = false }: PeriodSwitcherProps) {
+function PeriodSwitcher({ period, onChange, monthOnly = false, unbounded = false, hasCaret = true }: PeriodSwitcherProps) {
   const [isPickerOpen, setIsPickerOpen] = useState(false)
 
   const handleSelect = (next: Period) => {
@@ -34,7 +35,7 @@ function PeriodSwitcher({ period, onChange, monthOnly = false, unbounded = false
       </button>
       <button type="button" className="period-label" aria-haspopup="dialog" onClick={() => setIsPickerOpen(true)}>
         {formatPeriod(period)}
-        <CaretDownIcon size={14} weight="bold" aria-hidden="true" />
+        {hasCaret && <CaretDownIcon size={14} weight="bold" aria-hidden="true" />}
       </button>
       <button
         type="button"

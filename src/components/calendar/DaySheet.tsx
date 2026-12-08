@@ -5,7 +5,7 @@ import usagiSigh from '../../assets/stickers/usagi/sigh.webp'
 import { Link } from 'react-router'
 import { usePersonName } from '../../db/hooks'
 import type { CycleItem } from '../../domain/cycle'
-import { isDayInfo, REPEAT_LABEL, TARGET_TONE, targetLabel, type CalendarEvent } from '../../domain/calendar'
+import { isDayInfo, REPEAT_LABEL, stopsOnDay, TARGET_TONE, targetLabel, type CalendarEvent } from '../../domain/calendar'
 import { IS_WEB_BUILD } from '../../platform'
 import { formatDayTitle, formatTime, toDateKey } from '../../utils/format'
 import CalendarEventForm from './CalendarEventForm'
@@ -128,6 +128,7 @@ function EventCard({ event, dateKey }: { event: CalendarEvent; dateKey: string }
   const personName = usePersonName()
 
   const time = timeColumn(event, dateKey)
+  const stopNames = stopsOnDay(event, dateKey).map(stop => stop.name)
 
   return (
     <>
@@ -142,6 +143,7 @@ function EventCard({ event, dateKey }: { event: CalendarEvent; dateKey: string }
           {isDayInfo(event.target) ? <DayInfoIcon target={event.target} size={16} /> : <TargetAvatars target={event.target} size={16} />}
           {targetLabel(event.target, personName)}
           {event.repeat !== 'none' && ` · ${REPEAT_LABEL[event.repeat]}`}
+          {stopNames.length > 0 && ` · ${stopNames.join(' → ')}`}
         </span>
       </span>
     </>

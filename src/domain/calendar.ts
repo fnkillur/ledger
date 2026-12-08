@@ -12,6 +12,9 @@ export type Holiday = { date: string; name: string }
 
 const HOLIDAY_ID_PREFIX = 'holiday:'
 
+// 여행처럼 여러 날 이어지는 일정 안의 도시별 구간. start/end는 'YYYY-MM-DD'(포함)이고, 이동하는 날은 앞뒤 도시가 하루 겹친다.
+export type EventStop = { name: string; start: string; end: string }
+
 export type CalendarEvent = {
   id: string
   seriesId: string | null
@@ -22,6 +25,7 @@ export type CalendarEvent = {
   end: string
   target: CalendarTarget
   repeat: Repeat
+  stops?: EventStop[]
 }
 
 // start는 회차의 지금 시작 시각. 따로 옮겨 둔 회차를 '전체'로 고칠 때 기준이 된다.
@@ -128,17 +132,55 @@ export const dayTone = (dateKey: string, monthKey: string) => ({
   isToday: dateKey === toKey(new Date()),
 })
 
+const byStart = (left: EventStop, right: EventStop) => left.start.localeCompare(right.start) || left.end.localeCompare(right.end)
+
+// 일정 기간을 벗어난 부분은 잘라 내고, 도시끼리는 이동하는 하루만 겹치게 앞 도시의 끝을 당긴다.
+export const normalizeStops = (stops: EventStop[], start: string, end: string): EventStop[] => {
+  const inRange = stops
+    .map(stop => ({ name: stop.name.trim(), start: stop.start < start ? start : stop.start, end: stop.end > end ? end : stop.end }))
+    .filter(stop => stop.name !== '' && stop.start <= stop.end)
+    .sort(byStart)
+  return inRange.map((stop, index) => {
+    const next = inRange[index + 1]
+    return next && next.start < stop.end ? { ...stop, end: next.start } : stop
+  })
+}
+
+export const stopsOnDay = (event: CalendarEvent, dateKey: string) =>
+  [...(event.stops ?? [])].sort(byStart).filter(stop => stop.start <= dateKey && dateKey <= stop.end)
+
+// 달력에서는 도시 구간을 여행 아래에 같은 높이의 종일 일정 막대로 따로 그린다.
+export const withStopBars = (events: CalendarEvent[]): CalendarEvent[] =>
+  events.flatMap(event => [
+    event,
+    ...[...(event.stops ?? [])].sort(byStart).map((stop, order) => ({
+      id: `${event.id}:stop:${order}`,
+      seriesId: null,
+      originalStart: null,
+      title: stop.name,
+      allDay: true,
+      start: stop.start,
+      end: stop.end,
+      target: event.target,
+      repeat: 'none' as const,
+    })),
+  ])
+
+// 달력 줄은 반 줄 단위로 세고, 일정 막대는 두 칸을 쓴다.
+export const BAR_ROWS = 2
+
 export type CalendarBar = {
   event: CalendarEvent
   startColumn: number
   span: number
-  lane: number
+  row: number
+  rowSpan: number
   continuesBefore: boolean
   continuesAfter: boolean
 }
 
 // 한 주(일~토)의 일정을 막대로 배치한다. 칸 높이에 줄이 모자라면 마지막 줄은 '+N' 자리로 남긴다.
-export const weekLayout = (week: string[], events: CalendarEvent[], maxLanes: number) => {
+export const weekLayout = (week: string[], events: CalendarEvent[], maxRows: number) => {
   const first = week[0]
   const last = week[6]
   const segments = events
@@ -151,13 +193,15 @@ export const weekLayout = (week: string[], events: CalendarEvent[], maxLanes: nu
         event,
         startColumn,
         span: week.indexOf(to) - startColumn + 1,
+        rowSpan: BAR_ROWS,
         continuesBefore: startDayOf(event) < first,
         continuesAfter: lastDayOf(event) > last,
       }
     })
     .sort(
       (left, right) =>
-        left.startColumn - right.startColumn ||
+        // 지난주에서 넘어온 일정은 이번 주에 남은 날이 짧아도, 이번 주에 시작한 일정보다 먼저 놓는다.
+        startDayOf(left.event).localeCompare(startDayOf(right.event)) ||
         right.span - left.span ||
         sortRank(left.event) - sortRank(right.event) ||
         new Date(left.event.start).getTime() - new Date(right.event.start).getTime(),
@@ -166,22 +210,26 @@ export const weekLayout = (week: string[], events: CalendarEvent[], maxLanes: nu
   const occupied: boolean[][] = []
   const placed = segments.map(segment => {
     const columns = Array.from({ length: segment.span }, (_, offset) => segment.startColumn + offset)
-    let lane = 0
-    while (columns.some(column => occupied[lane]?.[column])) lane += 1
-    occupied[lane] ??= []
-    columns.forEach(column => (occupied[lane][column] = true))
-    return { ...segment, lane }
+    const rowsFrom = (row: number) => Array.from({ length: segment.rowSpan }, (_, offset) => row + offset)
+    let row = 0
+    while (rowsFrom(row).some(taken => columns.some(column => occupied[taken]?.[column]))) row += 1
+    rowsFrom(row).forEach(taken => {
+      occupied[taken] ??= []
+      columns.forEach(column => (occupied[taken][column] = true))
+    })
+    return { ...segment, row }
   })
 
-  const isOverflow = occupied.length > maxLanes
-  const visibleLanes = isOverflow ? Math.max(0, maxLanes - 1) : maxLanes
-  const hidden = week.map((_, column) =>
-    placed.filter(bar => bar.lane >= visibleLanes && column >= bar.startColumn && column < bar.startColumn + bar.span).length,
-  )
+  const isOverflow = occupied.length > maxRows
+  const visibleRows = isOverflow ? Math.max(0, maxRows - BAR_ROWS) : maxRows
+  const isHidden = (bar: CalendarBar) => bar.row + bar.rowSpan > visibleRows
+  const bars = placed.filter(bar => !isHidden(bar))
+  const hidden = week.map((_, column) => placed.filter(bar => isHidden(bar) && column >= bar.startColumn && column < bar.startColumn + bar.span).length)
   return {
-    bars: placed.filter(bar => bar.lane < visibleLanes),
+    bars,
     hidden,
-    moreLane: isOverflow ? visibleLanes : null,
+    // '+N'은 보이는 막대 바로 아래에 붙인다.
+    moreRow: isOverflow ? Math.max(0, ...bars.map(bar => bar.row + bar.rowSpan)) : null,
   }
 }
 
@@ -243,8 +291,14 @@ export const targetLabel = (target: CalendarTarget, personName: (person: Person)
   return personName(target)
 }
 
+// '마트 휴무'처럼 가게가 쉬는 날을 적어 둔 지정일. 달력에서는 일정 줄 대신 날짜 옆 아이콘으로 보여 준다.
+export const isClosure = (event: CalendarEvent) => event.target === '없음' && event.title.includes('휴무')
+
+// 달력 칸이 좁아서 '장모님생신'·'정윤이 생일'은 끝말을 케이크로 줄여 적는다. 날짜 시트에는 원래 제목을 쓴다.
+export const chipTitle = (title: string) => title.trim().replace(/\s*(생일|생신)$/, '🎂')
+
 // 달력 칸이 좁아서 '쉬는 날 개천절' 같은 대체공휴일은 짧게 적는다. 날짜 시트에는 원래 이름을 쓴다.
-const shortHolidayName = (name: string) => (name.startsWith('쉬는 날 ') ? '대체공휴일' : name)
+export const shortHolidayName = (name: string) => (name.startsWith('쉬는 날 ') ? '대체휴일' : name)
 
 // 공휴일을 그날의 정보 일정처럼 달력 줄에 올린다. 앞에 두면 같은 순위끼리는 일정보다 먼저 자리를 잡는다.
 export const withHolidays = (events: CalendarEvent[], holidays: ReadonlyMap<string, string>): CalendarEvent[] => [

@@ -2955,7 +2955,11 @@ a {
   color: var(--color-text-sub);
   font-size: var(--font-2xs);
   font-weight: 600;
-  text-align: center;
+}
+
+/* 날짜 숫자가 칸 왼쪽에 붙어 있어서, 요일도 숫자 가운데에 오도록 맞춘다. */
+.cal-weekdays span {
+  padding-left: 6px;
 }
 
 .cal-weekdays .is-sunday,
@@ -3002,21 +3006,21 @@ a {
 .cal-week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  grid-template-rows: 24px;
-  grid-auto-rows: 16px;
-  row-gap: 4px;
+  /* 일정 줄은 반 줄(10px) 단위로 세고, 막대는 두 칸(16px + 여백)을 쓴다. */
+  grid-template-rows: 28px;
+  grid-auto-rows: 10px;
   min-height: 0;
   overflow: hidden;
   border-top: 1px solid var(--color-border);
 }
 
 .cal-day {
-  grid-row: 1 / span 30;
+  grid-row: 1 / span 60;
   display: flex;
   align-items: flex-start;
-  justify-content: center;
+  gap: 1px;
   min-width: 0;
-  padding: 3px 0 0;
+  padding: 3px 2px 0 1px;
   border: 0;
   background: none;
   color: var(--color-text);
@@ -3035,6 +3039,7 @@ a {
 
 .cal-day-number {
   display: grid;
+  flex: none;
   place-items: center;
   width: 20px;
   height: 20px;
@@ -3044,26 +3049,78 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
-.cal-day.is-outside .cal-day-number {
+.cal-holiday {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-sunday);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 20px;
+  letter-spacing: -0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 쉬는 날: 카트에 빨간 빗금을 그어 '오늘은 안 됨'으로 읽히게 한다. */
+.cal-closure {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 14px;
+  height: 20px;
+  margin-left: 4px;
+  color: var(--color-text-sub);
+}
+
+.cal-closure::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 16px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: var(--color-sunday);
+  box-shadow: 0 0 0 1px var(--color-bg);
+  transform: translate(-50%, -50%) rotate(-45deg);
+}
+
+.cal-day.is-outside .cal-day-number,
+.cal-day.is-outside .cal-closure,
+.cal-day.is-outside .cal-holiday {
   opacity: 0.35;
 }
 
+/* 오늘: 숫자 줄 전체를 연한 띠로 채운다. 회색은 공동 일정 막대와 헷갈려서 강조색을 쓴다. 숫자만 진한 원으로 채우면 아래 일정의 얼굴과 닿는다. */
+.cal-day.is-today {
+  position: relative;
+  isolation: isolate;
+}
+
+.cal-day.is-today::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  left: 2px;
+  z-index: -1;
+  height: 18px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--color-primary) 32%, transparent);
+}
+
 .cal-day.is-today .cal-day-number {
-  background: var(--color-text);
-  color: var(--color-bg);
+  font-weight: 800;
 }
 
 .cal-chip {
   position: relative;
   z-index: 1;
-  display: flex;
-  align-items: center;
+  align-self: start;
   min-width: 0;
   margin: 0 1px;
-  padding: 0 3px;
-  border-radius: var(--radius-xs);
-  /* 연한 바탕에 대상 색을 조금 섞어, 누구 일정인지 색으로 한눈에 보이게 한다. */
-  background: color-mix(in srgb, var(--tone-solid) 34%, var(--tone-bg));
   color: var(--tone-fg);
   font-size: var(--font-2xs);
   font-weight: 600;
@@ -3071,22 +3128,36 @@ a {
   pointer-events: none;
 }
 
+.cal-chip-bar {
+  display: flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 3px;
+  border-radius: var(--radius-xs);
+  /* 연한 바탕에 대상 색을 조금 섞어, 누구 일정인지 색으로 한눈에 보이게 한다. */
+  background: color-mix(in srgb, var(--tone-solid) 34%, var(--tone-bg));
+}
+
 /* 하루 안의 시간 일정은 옅게 칠해, 종일·여러 날 일정이 먼저 눈에 들어오게 한다. */
-.cal-chip.is-timed {
+.cal-chip.is-timed .cal-chip-bar {
   background: color-mix(in srgb, var(--tone-bg) 55%, var(--color-surface));
 }
 
 /* 우리(공동) 색은 원래 옅어서 같은 비율이면 거의 하얗게 보이므로 조금 더 채운다. */
-.cal-chip.is-timed.target-shared {
+.cal-chip.is-timed.target-shared .cal-chip-bar {
   background: color-mix(in srgb, var(--tone-bg) 90%, var(--color-surface));
 }
 
 /* 기념일·지정일은 누가 하는 일정이 아니라 그날의 정보라서, 공휴일 표기처럼 바탕 없이 가운데에 굵게 적는다. */
 .cal-chip.target-anniversary,
 .cal-chip.target-none {
+  font-weight: 700;
+}
+
+.cal-chip.target-anniversary .cal-chip-bar,
+.cal-chip.target-none .cal-chip-bar {
   justify-content: center;
   background: transparent;
-  font-weight: 700;
 }
 
 /* 공휴일 이름은 빨간 날임을 알리는 보조 정보라, 일정 제목보다 작고 얇게 둔다. */
@@ -3098,12 +3169,18 @@ a {
 
 .cal-chip.continues-before {
   margin-left: 0;
+}
+
+.cal-chip.continues-before .cal-chip-bar {
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
 
 .cal-chip.continues-after {
   margin-right: 0;
+}
+
+.cal-chip.continues-after .cal-chip-bar {
   border-top-right-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -3565,6 +3642,38 @@ a {
 .pill-input.is-invalid {
   color: var(--color-danger);
   text-decoration: line-through;
+}
+
+/* 일정 폼: 도시별 구간. 이름 줄과 기간 줄로 나눠 좁은 화면에서도 날짜가 잘리지 않게 한다. */
+.stop-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+}
+
+.stop-row-head,
+.stop-dates {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stop-name {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--color-text);
+  font: inherit;
+  font-weight: 600;
+}
+
+.stop-hint {
+  margin: calc(var(--space-2) * -1) var(--space-1) 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-sm);
 }
 
 .form-hint.is-error {
@@ -4773,16 +4882,26 @@ button.pill-input {
   margin-left: auto;
 }
 
-/* 캘린더 탭: 일정 | 주기 전환 */
+/* 캘린더 탭: 일정 | 주기 전환. 달력이 위까지 차도록 머리 줄 오른쪽에 작게 둔다. */
 .calendar-mode-switch {
-  max-width: 680px;
-  margin: 0 auto;
-  padding: 0 var(--space-4) var(--space-2);
+  position: absolute;
+  top: 50%;
+  right: var(--space-3);
+  transform: translateY(-50%);
+}
+
+.calendar-mode-switch .segmented {
+  padding: 2px;
+  border-radius: var(--radius-sm);
 }
 
 .calendar-mode-switch .segmented-option {
-  min-height: 32px;
-  font-size: var(--font-sm);
+  min-width: 46px;
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: calc(var(--radius-sm) - 2px);
+  font-size: var(--font-xs);
+  white-space: nowrap;
 }
 
 .cycles-title {
@@ -5097,16 +5216,18 @@ button.pill-input {
 }
 
 /* 캘린더: 주기 항목의 다음 교체일 */
+/* 숫자 오른쪽 위 모서리에 얹어서, 옆에 적는 공휴일 이름의 자리를 빼앗지 않는다. */
 .cal-day:has(.cal-cycle-dot) {
   position: relative;
 }
 
 .cal-cycle-dot {
   position: absolute;
-  top: 4px;
-  left: calc(50% + 10px);
+  top: 2px;
+  left: 18px;
   width: 6px;
   height: 6px;
+  box-shadow: 0 0 0 1px var(--color-bg);
   border-radius: 50%;
   background: var(--color-expense);
 }
@@ -5128,7 +5249,7 @@ button.pill-input {
   text-decoration: none;
 }
 
-/* 기념일: 캘린더 머리 오른쪽에 작고 연하게 두고, 누르면 날짜와 다음 기념일을 펼친다. */
+/* 기념일: 캘린더 머리 왼쪽에 작고 연하게 두고, 누르면 날짜와 다음 기념일을 펼친다. */
 .period-header-row {
   position: relative;
 }
@@ -5136,14 +5257,14 @@ button.pill-input {
 .anniversary {
   position: absolute;
   top: 50%;
-  right: var(--space-3);
+  left: var(--space-3);
   transform: translateY(-50%);
 }
 
 .anniversary-badge {
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 1px;
   padding: var(--space-1);
   border: 0;
@@ -5190,7 +5311,7 @@ button.pill-input {
 .anniversary-detail {
   position: absolute;
   top: calc(100% + var(--space-1));
-  right: 0;
+  left: 0;
   z-index: 2;
   display: flex;
   flex-direction: column;
@@ -5223,15 +5344,11 @@ button.pill-input {
   white-space: nowrap;
 }
 
-.cal-day:has(.cal-anniversary) {
-  position: relative;
+.cal-anniversary {
+  flex: none;
+  margin: 6px 0 0 1px;
 }
 
-.cal-anniversary {
-  position: absolute;
-  top: 3px;
-  right: calc(50% + 11px);
-}
 
 .day-sheet-anniversaries li {
   display: flex;

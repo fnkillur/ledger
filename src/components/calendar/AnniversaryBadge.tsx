@@ -15,7 +15,7 @@ const KINDS: { key: keyof Anniversaries; label: string; className: string; icon:
   { key: '결혼한날', label: '결혼', className: 'is-married', icon: size => <RingIcon size={size} /> },
 ]
 
-// 캘린더 머리 오른쪽에 늘 보이는 두 사람의 날수. 누르면 날짜와 다음 기념일을 펼친다. 설정에서 넣은 날짜만 보인다.
+// 캘린더 머리 왼쪽에 늘 보이는 두 사람의 날수. 누르면 날짜와 다음 기념일을 펼친다. 설정에서 넣은 날짜만 보인다.
 function AnniversaryBadge({ todayKey }: { todayKey: string }) {
   const anniversaries = useAnniversaries()
 

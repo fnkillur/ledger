@@ -1,5 +1,5 @@
 import { CakeIcon, PushPinIcon } from '@phosphor-icons/react'
-import { isDayInfo, isHolidayEvent, TARGET_TONE, type CalendarBar, type CalendarTarget } from '../../domain/calendar'
+import { chipTitle, isDayInfo, isHolidayEvent, TARGET_TONE, type CalendarBar, type CalendarTarget } from '../../domain/calendar'
 import PersonAvatar from '../PersonAvatar'
 
 type CalendarEventChipProps = {
@@ -23,9 +23,11 @@ function CalendarEventChip({ bar }: CalendarEventChipProps) {
     .join(' ')
 
   return (
-    <span className={className} style={{ gridColumn: `${bar.startColumn + 1} / span ${bar.span}`, gridRow: bar.lane + 2 }}>
+    <span className={className} style={{ gridColumn: `${bar.startColumn + 1} / span ${bar.span}`, gridRow: `${bar.row + 2} / span ${bar.rowSpan}` }}>
       {!bar.continuesBefore && <TargetAvatars target={bar.event.target} size={10} className="chip-avatars" />}
-      <span className="cal-chip-title">{bar.event.title}</span>
+      <span className="cal-chip-bar">
+        <span className="cal-chip-title">{chipTitle(bar.event.title)}</span>
+      </span>
     </span>
   )
 }

@@ -51,20 +51,30 @@ describe('공휴일', () => {
     expect(dayButton('9월 24일').classList.contains('is-holiday')).toBe(false)
   })
 
-  it('날짜 아래 첫 줄에 공휴일 이름을 일정보다 먼저 적는다', async () => {
+  it('공휴일 이름은 날짜 숫자 옆에 적어서 일정 줄을 차지하지 않는다', async () => {
     const lunch = { id: 'e1', seriesId: null, originalStart: null, title: '점심', allDay: true, start: '2026-09-25', end: '2026-09-25', target: '공동', repeat: 'none' } as const
     await render(<CalendarGrid monthKey="2026-09" events={[lunch]} focusedDate={null} onSelectDay={() => {}} />)
 
+    expect(container.querySelector('[aria-label^="9월 25일"] .cal-holiday')?.textContent).toBe('추석')
     const chips = [...container.querySelectorAll('.cal-chip')]
-    expect(chips.map(chip => chip.textContent)).toEqual(['추석', '점심'])
-    expect(chips[0].classList.contains('is-holiday')).toBe(true)
-    expect((chips[0] as HTMLElement).style.gridRow).toBe('2')
+    expect(chips.map(chip => chip.textContent)).toEqual(['점심'])
+    expect((chips[0] as HTMLElement).style.gridRow).toBe('2 / span 2')
+  })
+
+  it('휴무 지정일은 일정 줄에 올리지 않고 날짜 옆 아이콘으로 보여 준다', async () => {
+    const closed = { id: 'e2', seriesId: null, originalStart: null, title: '마트 휴무', allDay: true, start: '2026-09-13', end: '2026-09-13', target: '없음', repeat: 'none' } as const
+    await render(<CalendarGrid monthKey="2026-09" events={[closed]} focusedDate={null} onSelectDay={() => {}} />)
+
+    const day = container.querySelector('[aria-label^="9월 13일"]')
+    expect(day?.querySelector('.cal-closure')).not.toBeNull()
+    expect(day?.getAttribute('aria-label')).toContain('마트 휴무')
+    expect(container.querySelector('.cal-chip')).toBeNull()
   })
 
   it('칸이 좁아 대체공휴일은 달력에서 짧게 적는다', async () => {
     await render(<CalendarGrid monthKey="2026-10" events={[]} focusedDate={null} onSelectDay={() => {}} />)
 
-    expect(container.querySelector('.cal-chip.is-holiday')?.textContent).toBe('대체공휴일')
+    expect([...container.querySelectorAll('.cal-holiday')].map(label => label.textContent)).toContain('대체휴일')
   })
 
   it('날짜 시트 맨 위에 공휴일 이름을 보여 준다', async () => {

@@ -80,10 +80,11 @@ function CalendarPage() {
             onChange={period => setCalendarMonth(period.monthKey)}
             monthOnly
             unbounded
+            hasCaret={false}
           />
           <AnniversaryBadge todayKey={todayKey()} />
+          <CalendarModeSwitch mode="일정" />
         </div>
-        <CalendarModeSwitch mode="일정" />
       </header>
 
       {!isSyncConfigured(settings) && (

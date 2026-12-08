@@ -1,5 +1,5 @@
 import { formatTime, toDateKey } from '../utils/format'
-import { addDays, isDayInfo, type CalendarEvent, type CalendarEventInput, type CalendarTarget, type Repeat } from './calendar'
+import { addDays, isDayInfo, normalizeStops, type CalendarEvent, type CalendarEventInput, type CalendarTarget, type EventStop, type Repeat } from './calendar'
 
 export type CalendarForm = {
   title: string
@@ -10,6 +10,7 @@ export type CalendarForm = {
   endDate: string
   endTime: string
   repeat: Repeat
+  stops: EventStop[]
 }
 
 const DEFAULT_MINUTES = 60
@@ -26,12 +27,12 @@ export const newForm = (dateKey: string, target: CalendarTarget, now: Date): Cal
   const startHour = Math.min(now.getHours() + 1, 23)
   const startTime = `${String(startHour).padStart(2, '0')}:00`
   const end = splitDate(new Date(toLocalDate(dateKey, startTime).getTime() + DEFAULT_MINUTES * 60000))
-  return { title: '', target, allDay: false, startDate: dateKey, startTime, endDate: end.date, endTime: end.time, repeat: 'none' }
+  return { title: '', target, allDay: false, startDate: dateKey, startTime, endDate: end.date, endTime: end.time, repeat: 'none', stops: [] }
 }
 
 export const formFromEvent = (event: CalendarEvent): CalendarForm => {
   if (event.allDay) {
-    return { title: event.title, target: event.target, allDay: true, startDate: event.start, startTime: '09:00', endDate: event.end, endTime: '10:00', repeat: event.repeat }
+    return { title: event.title, target: event.target, allDay: true, startDate: event.start, startTime: '09:00', endDate: event.end, endTime: '10:00', repeat: event.repeat, stops: event.stops ?? [] }
   }
   const start = new Date(event.start)
   const end = new Date(event.end)
@@ -44,15 +45,16 @@ export const formFromEvent = (event: CalendarEvent): CalendarForm => {
     endDate: splitDate(end).date,
     endTime: splitDate(end).time,
     repeat: event.repeat,
+    stops: event.stops ?? [],
   }
 }
 
+const daySpan = (start: string, end: string) => Math.round((toLocalDate(end, '00:00').getTime() - toLocalDate(start, '00:00').getTime()) / 86400000)
+
 export const moveStart = (form: CalendarForm, patch: Partial<Pick<CalendarForm, 'startDate' | 'startTime'>>): CalendarForm => {
-  const next = { ...form, ...patch }
-  if (form.allDay) {
-    const lengthDays = Math.round((toLocalDate(form.endDate, '00:00').getTime() - toLocalDate(form.startDate, '00:00').getTime()) / 86400000)
-    return { ...next, endDate: addDays(next.startDate, Math.max(0, lengthDays)) }
-  }
+  const shift = daySpan(form.startDate, patch.startDate ?? form.startDate)
+  const next = { ...form, ...patch, stops: form.stops.map(stop => ({ ...stop, start: addDays(stop.start, shift), end: addDays(stop.end, shift) })) }
+  if (form.allDay) return { ...next, endDate: addDays(next.startDate, Math.max(0, daySpan(form.startDate, form.endDate))) }
   const end = splitDate(new Date(toLocalDate(next.startDate, next.startTime).getTime() + Math.max(0, durationMinutes(form)) * 60000))
   return { ...next, endDate: end.date, endTime: end.time }
 }
@@ -63,6 +65,9 @@ export const canSaveForm = (form: CalendarForm) => {
   return durationMinutes(form) > 0
 }
 
+// 도시별 구간은 이틀 넘게 이어지는 일정에만 둔다.
+export const canHaveStops = (form: CalendarForm) => form.endDate > form.startDate
+
 export const toEventInput = (form: CalendarForm): CalendarEventInput => ({
   title: form.title.trim(),
   target: form.target,
@@ -70,6 +75,13 @@ export const toEventInput = (form: CalendarForm): CalendarEventInput => ({
   start: form.allDay ? form.startDate : toLocalDate(form.startDate, form.startTime).toISOString(),
   end: form.allDay ? form.endDate : toLocalDate(form.endDate, form.endTime).toISOString(),
   repeat: form.repeat,
+  stops: canHaveStops(form) ? normalizeStops(form.stops, form.startDate, form.endDate) : [],
+})
+
+// 새 도시는 앞 도시가 끝나는 날(이동하는 날)부터 일정 끝까지로 넣어 둔다.
+export const addStop = (form: CalendarForm): CalendarForm => ({
+  ...form,
+  stops: [...form.stops, { name: '', start: form.stops.at(-1)?.end ?? form.startDate, end: form.endDate }],
 })
 
 // 사람 일정에서 기념일·지정일로 처음 바꿀 때만 흔한 값으로 맞춰 준다. 이미 기념일·지정일이었다면 손대지 않는다.
@@ -85,8 +97,6 @@ export const changeTarget = (form: CalendarForm, target: CalendarTarget): Calend
 }
 
 const SUGGESTION_LIMIT = 5
-
-const daySpan = (start: string, end: string) => Math.round((toLocalDate(end, '00:00').getTime() - toLocalDate(start, '00:00').getTime()) / 86400000)
 
 // 제목이 같아도 시간이 다르면(오전 필라테스·저녁 필라테스) 따로 추천한다.
 const suggestionKey = (event: CalendarEvent) => {
@@ -124,6 +134,7 @@ export const applySuggestion = (form: CalendarForm, event: CalendarEvent): Calen
     startDate: form.startDate,
     endDate: addDays(form.startDate, Math.max(0, daySpan(picked.startDate, picked.endDate))),
     repeat: form.repeat,
+    stops: [],
   }
 }
 

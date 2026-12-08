@@ -16,7 +16,9 @@ import {
 } from '../../domain/calendar'
 import { cycleFromEvent, findCycleForEvent } from '../../domain/cycle'
 import {
+  addStop,
   applySuggestion,
+  canHaveStops,
   canSaveForm,
   changeTarget,
   formatTimePill,
@@ -35,10 +37,13 @@ import TopBar from '../TopBar'
 import { DayInfoIcon, TargetAvatars } from './CalendarEventChip'
 import { DateTimeRow } from './DateTimePicker'
 import RepeatScopeSheet from './RepeatScopeSheet'
+import StopFields from './StopFields'
 
 const REPEAT_OPTIONS = ['daily', 'weekly', 'monthly', 'yearly'] as const satisfies Repeat[]
 const PEOPLE_TARGETS = CALENDAR_TARGETS.filter(target => !isDayInfo(target))
 const DAY_INFO_TARGETS = CALENDAR_TARGETS.filter(isDayInfo)
+// 구글 캘린더가 일정에 붙여 두는 값의 길이 제한 안에 들어오도록 도시 수를 제한한다.
+const MAX_STOPS = 12
 
 const suggestionTime = (event: CalendarEvent) => (event.allDay ? '하루 종일' : formatTimePill(formFromEvent(event).startTime))
 
@@ -212,6 +217,25 @@ function CalendarEventForm({ event, date, layout, onDone, onCancel }: CalendarEv
           />
         </section>
         {isTimeInvalid && <p className="form-hint is-error">종료가 시작보다 빨라요.</p>}
+
+        {canHaveStops(form) && (
+          <section className="form-group" aria-label="도시별 일정">
+            <StopFields
+              stops={form.stops}
+              minDate={form.startDate}
+              maxDate={form.endDate}
+              opened={opened}
+              onToggle={togglePicker}
+              onChange={stops => update({ stops })}
+            />
+            {form.stops.length < MAX_STOPS && (
+              <button type="button" className="form-row form-row-action" onClick={() => setForm(addStop(form))}>
+                도시 추가
+              </button>
+            )}
+          </section>
+        )}
+        {canHaveStops(form) && form.stops.length > 0 && <p className="form-hint stop-hint">이동하는 날은 앞뒤 도시에 겹쳐 넣으면 달력에 반씩 보여요.</p>}
 
         <section className="form-group" aria-label="반복">
           <div className="form-row">
