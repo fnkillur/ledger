@@ -117,7 +117,7 @@ function CalendarPage() {
       </div>
 
       <button type="button" className="fab" aria-label="일정 추가" onClick={() => setPickedDay({ dateKey: newEventDate, view: { type: 'form' } })}>
-        <PlusIcon size={26} weight="bold" aria-hidden="true" />
+        <PlusIcon size={22} weight="bold" aria-hidden="true" />
       </button>
 
       {opened &&

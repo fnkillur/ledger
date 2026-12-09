@@ -38,6 +38,33 @@ const toDateKey = (time: number) => new Date(time).toISOString().slice(0, 10)
 // 처음 만난 날을 1일로 센다.
 export const daysTogether = (startKey: string, dateKey: string) => Math.round((toUtc(dateKey) - toUtc(startKey)) / DAY_MS) + 1
 
+const daysInMonth = (year: number, month: number) => new Date(Date.UTC(year, month, 0)).getUTCDate()
+
+// 시작일에서 달을 더하되, 그 달에 같은 날이 없으면(1월 31일 → 2월) 그 달 마지막 날로 맞춘다.
+const addMonths = (dateKey: string, months: number) => {
+  const total = Number(dateKey.slice(0, 4)) * 12 + Number(dateKey.slice(5, 7)) - 1 + months
+  const year = Math.floor(total / 12)
+  const month = (total % 12) + 1
+  const day = Math.min(Number(dateKey.slice(8, 10)), daysInMonth(year, month))
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`
+}
+
+// 날수와 달리 시작일 당일은 0으로 센다(만 나이처럼 지난 기간). 0인 단위는 빼고 적는다.
+export const elapsedText = (startKey: string, dateKey: string) => {
+  let months = (Number(dateKey.slice(0, 4)) - Number(startKey.slice(0, 4))) * 12 + Number(dateKey.slice(5, 7)) - Number(startKey.slice(5, 7))
+  if (addMonths(startKey, months) > dateKey) months -= 1
+  const days = Math.round((toUtc(dateKey) - toUtc(addMonths(startKey, months))) / DAY_MS)
+  const parts = [
+    [Math.floor(months / 12), '년'],
+    [months % 12, '개월'],
+    [days, '일'],
+  ] as const
+  return parts
+    .filter(([amount]) => amount > 0)
+    .map(([amount, unit]) => `${amount}${unit}`)
+    .join(' ')
+}
+
 export const anniversaryLabels = (dateKey: string, anniversaries: Anniversaries) =>
   KINDS.flatMap(kind => {
     const startKey = anniversaries[kind.key]

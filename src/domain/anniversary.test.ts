@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anniversariesFromSettings, anniversariesToSettings, anniversaryLabels, daysTogether, nextAnniversary } from './anniversary'
+import { anniversariesFromSettings, anniversariesToSettings, anniversaryLabels, daysTogether, elapsedText, nextAnniversary } from './anniversary'
 
 const DATES = { 사귄날: '2019-01-01', 결혼한날: '2023-01-01' }
 
@@ -15,6 +15,14 @@ describe('anniversary', () => {
     expect(anniversariesToSettings({ 사귄날: '2019-01-02' })).toEqual({ 사귄날: 20190102, 결혼한날: '' })
     expect(anniversariesFromSettings({ 사귄날: 20190102, 결혼한날: '20230405' })).toEqual({ 사귄날: '2019-01-02', 결혼한날: '2023-04-05' })
     expect(anniversariesFromSettings({ 사귄날: 0, 결혼한날: '잘못된 값' })).toEqual({})
+  })
+
+  it('지난 기간을 년·개월·일로 적고, 0인 단위는 뺀다', () => {
+    expect(elapsedText('2018-06-17', '2026-12-09')).toBe('8년 5개월 22일')
+    expect(elapsedText('2023-01-01', '2026-01-01')).toBe('3년')
+    expect(elapsedText('2023-01-01', '2023-01-01')).toBe('')
+    expect(elapsedText('2024-01-31', '2024-02-29')).toBe('1개월')
+    expect(elapsedText('2024-01-31', '2024-03-01')).toBe('1개월 1일')
   })
 
   it('처음 만난 날을 1일로 센다', () => {

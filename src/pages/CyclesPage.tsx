@@ -117,7 +117,7 @@ function CyclesPage() {
       </main>
 
       <Link to="/cycles/new" className="fab" aria-label="주기 항목 추가">
-        <PlusIcon size={26} weight="bold" aria-hidden="true" />
+        <PlusIcon size={22} weight="bold" aria-hidden="true" />
       </Link>
     </div>
   )

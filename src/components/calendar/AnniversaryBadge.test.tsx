@@ -55,9 +55,9 @@ describe('기념일', () => {
 
     await act(async () => badge.click())
     const detail = container.querySelector('.anniversary-detail')?.textContent
-    expect(detail).toContain('사귄 지 2,872일')
+    expect(detail).toContain('사귄 지 7년 10개월 10일 (2,872일)')
     expect(detail).toContain('2019. 1. 1.')
-    expect(detail).toContain('결혼 1,411일')
+    expect(detail).toContain('결혼 3년 10개월 10일 (1,411일)')
     expect(detail).toContain('다음 기념일 · 사귄 지 2,900일 · 28일 남음')
   })
 

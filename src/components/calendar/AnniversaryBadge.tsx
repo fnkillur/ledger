@@ -1,7 +1,7 @@
 import { HeartIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { useAnniversaries } from '../../db/hooks'
-import { daysTogether, nextAnniversary, type Anniversaries } from '../../domain/anniversary'
+import { daysTogether, elapsedText, nextAnniversary, type Anniversaries } from '../../domain/anniversary'
 import RingIcon from './RingIcon'
 
 const formatDays = (days: number) => `${days.toLocaleString('ko-KR')}일`
@@ -23,7 +23,7 @@ function AnniversaryBadge({ todayKey }: { todayKey: string }) {
 
   const rows = KINDS.flatMap(kind => {
     const startKey = anniversaries[kind.key]
-    return startKey ? [{ ...kind, startKey, days: daysTogether(startKey, todayKey) }] : []
+    return startKey ? [{ ...kind, startKey, days: daysTogether(startKey, todayKey), elapsed: elapsedText(startKey, todayKey) }] : []
   })
   const next = nextAnniversary(todayKey, anniversaries)
 
@@ -52,7 +52,7 @@ function AnniversaryBadge({ todayKey }: { todayKey: string }) {
             {rows.map(row => (
               <p key={row.key} className={row.className}>
                 {row.icon(14)}
-                {row.label} {formatDays(row.days)}
+                {row.label} {row.elapsed ? `${row.elapsed} (${formatDays(row.days)})` : formatDays(row.days)}
                 <small>{formatDate(row.startKey)}</small>
               </p>
             ))}

@@ -39,7 +39,7 @@ function AddMenu() {
   return (
     <>
       <button type="button" className="fab" aria-label="기록하기" aria-expanded={isOpen} onClick={() => setIsOpen(true)}>
-        <PlusIcon size={26} weight="bold" aria-hidden="true" />
+        <PlusIcon size={22} weight="bold" aria-hidden="true" />
       </button>
 
       {isOpen && (
