@@ -53,6 +53,8 @@ const CATEGORY_VISUALS: Record<string, [Icon, Tone]> = {
   생활: [BroomIcon, 'blue'],
   원두: [CoffeeBeanIcon, 'yellow'],
   '과자·아이스크림': [CookieIcon, 'yellow'],
+  // 시트의 이름을 아직 옮기지 않았으면 예전 이름으로 내려온다.
+  과자: [CookieIcon, 'yellow'],
   모임계: [UsersThreeIcon, 'purple'],
   부모님용돈: [HandHeartIcon, 'pink'],
   선물: [GiftIcon, 'pink'],
