@@ -10,7 +10,7 @@ const loadServer = () => {
   }
   runInNewContext(
     `${readFileSync(resolve(__dirname, '../../apps-script/Calendar.gs'), 'utf8')}
-    this.server = { encodeStops_, decodeStops_, toEventResource_ }`,
+    this.server = { encodeStops_, decodeStops_, toEventResource_, matchesSearch_ }`,
     context,
   )
   return context.server as Record<string, (...args: unknown[]) => unknown>
@@ -53,5 +53,21 @@ describe('Calendar.gs 도시 구간', () => {
     expect(privateOf({ ...base, stops })).toEqual({ target: '공동', stops: '[["시드니",0,3],["퍼스",3,7]]' })
     expect(privateOf({ ...base, stops: [] })).toEqual({ target: '공동' })
     expect(privateOf(base)).toEqual({ target: '공동' })
+  })
+})
+
+describe('Calendar.gs 일정 검색', () => {
+  const item = { summary: '호주 Trip', extendedProperties: { private: { stops: '[["시드니",0,3],["퍼스",3,7]]' } } }
+
+  it('제목의 일부만 적어도, 대소문자가 달라도 찾는다', () => {
+    expect(server.matchesSearch_(item, '호')).toBe(true)
+    expect(server.matchesSearch_(item, 'trip')).toBe(true)
+    expect(server.matchesSearch_(item, '일본')).toBe(false)
+  })
+
+  it('도시 구간 이름으로도 찾고, 구간을 적어 둔 숫자에는 걸리지 않는다', () => {
+    expect(server.matchesSearch_(item, '퍼스')).toBe(true)
+    expect(server.matchesSearch_(item, '3')).toBe(false)
+    expect(server.matchesSearch_({ summary: '치과' }, '치과')).toBe(true)
   })
 })

@@ -92,10 +92,10 @@ export const gridRange = (monthKey: string) => {
   return { start: grid[0][0], end: grid.at(-1)![6] }
 }
 
-const startDayOf = (event: CalendarEvent) => (event.allDay ? event.start : toDateKey(event.start))
+export const startDayOf = (event: CalendarEvent) => (event.allDay ? event.start : toDateKey(event.start))
 
 // 0시 정각에 끝나는 시간 일정은 그날까지만 걸친 것으로 본다.
-const lastDayOf = (event: CalendarEvent) => {
+export const lastDayOf = (event: CalendarEvent) => {
   if (event.allDay) return event.end
   const end = new Date(event.end)
   const isMidnight = end.getHours() === 0 && end.getMinutes() === 0 && end.getSeconds() === 0

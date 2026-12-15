@@ -5763,3 +5763,57 @@ button.pill-input {
   padding: 0 14px 0 var(--space-2);
   font-size: var(--font-md);
 }
+
+/* 일정 검색: 머리줄에는 자리가 없어서 추가 버튼 왼쪽에 돋보기를 둔다. 결과 카드는 날짜 시트의 일정 카드를 그대로 쓴다. */
+.fab-beside {
+  right: 78px;
+  color: var(--color-text-sub);
+}
+
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-pressed);
+  color: var(--color-text-sub);
+}
+
+.search-field:focus-within {
+  border-color: var(--color-primary);
+  background: var(--color-surface);
+}
+
+.search-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text);
+  outline: none;
+  appearance: none;
+}
+
+.search-field input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search-status {
+  margin: var(--space-3) var(--space-1) 0;
+  color: var(--color-text-sub);
+  font-size: var(--font-sm);
+}
+
+.search-group h2 {
+  margin: var(--space-5) var(--space-1) var(--space-2);
+  color: var(--color-text-sub);
+  font-size: var(--font-sm);
+  font-weight: 600;
+}
+
+.search-item {
+  background: var(--color-surface);
+}

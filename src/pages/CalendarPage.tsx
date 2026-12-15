@@ -1,4 +1,4 @@
-import { ArrowClockwiseIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowClockwiseIcon, MagnifyingGlassIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router'
@@ -116,6 +116,9 @@ function CalendarPage() {
         )}
       </div>
 
+      <Link to="/calendar/search" className="fab fab-beside" aria-label="일정 검색">
+        <MagnifyingGlassIcon size={20} weight="bold" aria-hidden="true" />
+      </Link>
       <button type="button" className="fab" aria-label="일정 추가" onClick={() => setPickedDay({ dateKey: newEventDate, view: { type: 'form' } })}>
         <PlusIcon size={22} weight="bold" aria-hidden="true" />
       </button>

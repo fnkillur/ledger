@@ -41,6 +41,50 @@ function calendarEvents_(start, end) {
   return { events: items.filter(item => item.status !== 'cancelled').map(item => toCalendarEvent_(item, repeatBySeries)), holidays: holidays_(start, end) }
 }
 
+// 구글의 검색(q)은 낱말 단위라 한글 제목의 일부로는 못 찾아서, 기간 안의 일정을 받아 제목과 도시 이름에 검색어가 들어 있는지 직접 본다.
+const SEARCH_YEARS = { past: 3, future: 2 }
+const SEARCH_LIMIT = 300
+
+function searchCalendarEvents_(query) {
+  const needle = String(query || '').trim().toLowerCase()
+  if (!needle) throw new Error('검색어를 입력해 주세요.')
+  const id = calendarId_()
+  const today = dateKeyOf_(new Date().toISOString())
+  const items = []
+  let pageToken
+  do {
+    const page = Calendar.Events.list(id, {
+      timeMin: `${addDays_(today, -365 * SEARCH_YEARS.past)}T00:00:00+09:00`,
+      timeMax: `${addDays_(today, 365 * SEARCH_YEARS.future)}T00:00:00+09:00`,
+      singleEvents: true,
+      orderBy: 'startTime',
+      maxResults: 2500,
+      pageToken,
+      fields: 'nextPageToken,items(id,status,summary,start,end,recurringEventId,originalStartTime,recurrence,extendedProperties)',
+    })
+    items.push(...(page.items || []).filter(item => item.status !== 'cancelled' && matchesSearch_(item, needle)))
+    pageToken = page.nextPageToken
+  } while (pageToken)
+
+  const found = items.slice(0, SEARCH_LIMIT)
+  const repeatBySeries = seriesRepeats_(id, found.map(item => item.recurringEventId).filter(Boolean))
+  return { events: found.map(item => toCalendarEvent_(item, repeatBySeries)), isTruncated: items.length > SEARCH_LIMIT }
+}
+
+function matchesSearch_(item, needle) {
+  const stops = item.extendedProperties && item.extendedProperties.private && item.extendedProperties.private.stops
+  return [item.summary || '', ...stopNames_(stops)].some(text => text.toLowerCase().includes(needle))
+}
+
+function stopNames_(value) {
+  if (!value) return []
+  try {
+    return JSON.parse(value).map(row => String(row[0]))
+  } catch (error) {
+    return []
+  }
+}
+
 // 반복 종류는 시리즈 원본을 따로 물어봐야 알 수 있어서, 한 번 물어본 건 서버에 기억해 둔다.
 // 시리즈를 고치거나 지우면(앱에서든 구글 캘린더에서든) 바뀐 것 확인 때 지운다.
 const REPEAT_CACHE_SECONDS = 6 * 60 * 60

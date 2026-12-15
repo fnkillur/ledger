@@ -2,6 +2,7 @@ import { createHashRouter } from 'react-router'
 import TabLayout from './components/TabLayout'
 import CalendarEventPage from './pages/CalendarEventPage'
 import CalendarPage from './pages/CalendarPage'
+import CalendarSearchPage from './pages/CalendarSearchPage'
 import CycleEditPage from './pages/CycleEditPage'
 import CyclesPage from './pages/CyclesPage'
 import EditPage from './pages/EditPage'
@@ -34,6 +35,7 @@ export const router = createHashRouter([
       { path: '/monthly', element: <MonthlyPage /> },
       { path: '/cycles/new', element: <CycleEditPage /> },
       { path: '/cycles/:id', element: <CycleEditPage /> },
+      { path: '/calendar/search', element: <CalendarSearchPage /> },
       { path: '/calendar/new', element: <CalendarEventPage /> },
       { path: '/calendar/event/:id', element: <CalendarEventPage /> },
       { path: '*', element: <NotFoundPage /> },

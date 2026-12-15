@@ -38,6 +38,15 @@ export const fetchCalendar = async (settings: Settings, start: string, end: stri
   return request<{ events: CalendarEvent[]; holidays?: Holiday[] }>(url)
 }
 
+// 서버는 지난 3년부터 앞으로 2년까지의 일정에서 찾는다.
+export const searchCalendar = async (settings: Settings, query: string) => {
+  const url = new URL(settings.endpoint)
+  url.searchParams.set('action', 'calendarSearch')
+  url.searchParams.set('token', settings.token)
+  url.searchParams.set('q', query)
+  return request<{ events: CalendarEvent[]; isTruncated?: boolean }>(url)
+}
+
 // 확인 번호 없이 부르면 새 번호만 준다. 구글이 번호를 버렸으면 reset과 함께 새 번호를 준다.
 export const fetchCalendarChanges = async (settings: Settings, syncToken: string | undefined) => {
   const url = new URL(settings.endpoint)
