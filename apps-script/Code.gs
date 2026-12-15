@@ -53,7 +53,7 @@ const DEFAULT_CATEGORIES = [
   ['지출', '미용', '💇', { personal: true }],
   ['지출', '생활', '🧺'],
   ['지출', '원두', '🫘'],
-  ['지출', '과자', '🍪'],
+  ['지출', '과자·아이스크림', '🍪'],
   ['지출', '모임계', '👥', { fixed: true, personal: true }],
   ['지출', '부모님용돈', '👵'],
   ['지출', '선물', '🎁'],
@@ -271,10 +271,18 @@ function migrateMealCategories() {
   return { transactions: changed.length, rules: rules.length }
 }
 
-// 축의금을 조의금까지 담는 이름으로 바꾸고 지난 기록과 분류 규칙도 옮긴다. 편집기에서 한 번만 실행한다.
+// 축의금을 조의금까지 담는 이름으로 바꾼다. 편집기에서 한 번만 실행한다.
 function migrateCondolenceCategory() {
-  const from = '축의금'
-  const to = '축의금·조의금'
+  return renameCategory_('축의금', '축의금·조의금')
+}
+
+// 과자에 아이스크림까지 담는 이름으로 바꾼다. 편집기에서 한 번만 실행한다.
+function migrateSnackCategory() {
+  return renameCategory_('과자', '과자·아이스크림')
+}
+
+// 카테고리 이름을 바꾸면서 지난 기록과 분류 규칙도 새 이름으로 옮긴다.
+function renameCategory_(from, to) {
   const book = SpreadsheetApp.getActive()
   const now = new Date().toISOString()
 
@@ -305,6 +313,7 @@ function doGet(e) {
   return handle_(() => {
     authorize_(e.parameter.token)
     if (e.parameter.action === 'calendar') return calendarEvents_(e.parameter.start, e.parameter.end)
+    if (e.parameter.action === 'calendarSearch') return searchCalendarEvents_(e.parameter.q)
     if (e.parameter.action === 'calendarChanges') return calendarChanges_(e.parameter.syncToken || '')
     if (e.parameter.action !== 'pull') throw new Error('알 수 없는 요청이에요.')
     return pull_(e.parameter.since || '')

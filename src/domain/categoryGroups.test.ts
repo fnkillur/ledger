@@ -10,7 +10,7 @@ describe('groupCategories', () => {
     const groups = groupCategories(DEFAULT_CATEGORIES.filter(category => category.kind === '지출'))
 
     expect(groups.map(group => group.label)).toEqual(['먹는 것', '생활·쇼핑', '여가·배움', '사람', '고정·금융', '기타'])
-    expect(groups[0].categories.map(category => category.name)).toEqual(['식재료', '외식', '배달', '카페·간식', '과자', '원두', '술·유흥'])
+    expect(groups[0].categories.map(category => category.name)).toEqual(['식재료', '외식', '배달', '카페·간식', '과자·아이스크림', '원두', '술·유흥'])
   })
 
   it('기본 카테고리는 카테고리 없음 말고 모두 묶음이 있다', () => {

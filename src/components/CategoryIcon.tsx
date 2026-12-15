@@ -52,7 +52,7 @@ const CATEGORY_VISUALS: Record<string, [Icon, Tone]> = {
   미용: [ScissorsIcon, 'pink'],
   생활: [BroomIcon, 'blue'],
   원두: [CoffeeBeanIcon, 'yellow'],
-  과자: [CookieIcon, 'yellow'],
+  '과자·아이스크림': [CookieIcon, 'yellow'],
   모임계: [UsersThreeIcon, 'purple'],
   부모님용돈: [HandHeartIcon, 'pink'],
   선물: [GiftIcon, 'pink'],

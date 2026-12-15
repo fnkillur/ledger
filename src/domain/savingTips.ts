@@ -9,7 +9,7 @@ export type SavingTipId = 'wants' | 'spike' | 'small' | 'delivery' | 'lateNight'
 export type SavingTip = { id: SavingTipId; title: string; detail: string; amount: number }
 
 // 50/30/20 규칙(필수 50 · 선택 30 · 저축 20)에서 '선택'에 해당하는 카테고리.
-const WANT_CATEGORIES = new Set(['쇼핑', '취미·여가', '카페·간식', '술·유흥', '미용', '과자', '원두', '선물', '여행·숙박'])
+const WANT_CATEGORIES = new Set(['쇼핑', '취미·여가', '카페·간식', '술·유흥', '미용', '과자·아이스크림', '원두', '선물', '여행·숙박'])
 const WANT_RATIO_LIMIT = 30
 const SPIKE_RATIO = 1.3
 const SPIKE_MIN_AMOUNT = 30000
