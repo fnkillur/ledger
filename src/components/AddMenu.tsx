@@ -34,7 +34,7 @@ function AddMenu() {
     setIsPickingReceipt(true)
   }
 
-  const handleReceiptPick = (file: File) => navigate('/tx/new', { state: { receiptFile: file } })
+  const handleReceiptPick = (files: File[]) => navigate('/tx/new', { state: { receiptFiles: files } })
 
   return (
     <>

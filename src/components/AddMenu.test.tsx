@@ -36,5 +36,6 @@ describe('AddMenu', () => {
     const inputOf = (title: string) => [...(sheet?.querySelectorAll('label') ?? [])].find(label => label.textContent?.includes(title))?.querySelector('input')
     expect(inputOf('카메라')?.getAttribute('capture')).toBe('environment')
     expect(inputOf('갤러리')?.hasAttribute('capture')).toBe(false)
+    expect(inputOf('갤러리')?.multiple).toBe(true)
   })
 })

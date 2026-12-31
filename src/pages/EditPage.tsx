@@ -30,6 +30,7 @@ import {
   itemEditorOf,
   itemLinesOf,
   itemSumOf,
+  mergeReceipts,
   moveReceiptItem,
   purchasedItems,
   receiptLinesOf,
@@ -42,7 +43,7 @@ import { myShare } from '../domain/stats'
 import { KINDS, PEOPLE, SCOPES, scopeLabel, UNCATEGORIZED, type Category, type Kind, type Person, type Rule, type Transaction } from '../domain/types'
 import { useBackHandler } from '../navigation/back'
 import { LIST_PATH } from '../paths'
-import { analyzeReceipt } from '../sync/api'
+import { analyzeReceipts } from '../sync/api'
 import { getSettings } from '../sync/settings'
 import { syncNow } from '../sync/sync'
 import { formatTime, formatWon, toDateKey } from '../utils/format'
@@ -67,7 +68,10 @@ const saveLabel = (amount: number | null, category: string, splitCount: number) 
   return `${formatWon(amount)} 저장`
 }
 
-type ReceiptState = { status: 'reading'; file: File } | { status: 'error'; file: File; message: string } | { status: 'done'; total: number; items: ReceiptItem[] }
+type ReceiptState =
+  | { status: 'reading'; files: File[] }
+  | { status: 'error'; files: File[]; message: string }
+  | { status: 'done'; photoCount: number; total: number; items: ReceiptItem[]; parts: { merchant: string; total: number }[] }
 
 // 마지막 글자에 받침이 있으면 '이에요', 없으면 '예요'. 한글이 아니면 받침 없는 쪽으로 본다.
 const withCopula = (word: string) => {
@@ -86,7 +90,7 @@ const toReceiptErrorMessage = (error: unknown) => {
 type EditLocationState = {
   draft?: TransactionInput
   captureKey?: string
-  receiptFile?: File
+  receiptFiles?: File[]
 } | null
 
 const emptyDraft = (): TransactionInput => ({
@@ -115,7 +119,7 @@ function EditPage() {
   if (!id) {
     if (sharedText && sharedDraft === undefined) return null
     const state = location.state as EditLocationState
-    return <TransactionForm initial={sharedDraft ?? state?.draft ?? emptyDraft()} captureKey={state?.captureKey} receiptFile={state?.receiptFile} />
+    return <TransactionForm initial={sharedDraft ?? state?.draft ?? emptyDraft()} captureKey={state?.captureKey} receiptFiles={state?.receiptFiles} />
   }
   if (transaction === undefined) return null
   if (transaction === null) return <NotFoundPage />
@@ -126,10 +130,10 @@ type TransactionFormProps = {
   initial: TransactionInput
   transaction?: Transaction
   captureKey?: string
-  receiptFile?: File
+  receiptFiles?: File[]
 }
 
-function TransactionForm({ initial, transaction, captureKey, receiptFile }: TransactionFormProps) {
+function TransactionForm({ initial, transaction, captureKey, receiptFiles }: TransactionFormProps) {
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -148,7 +152,7 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
   const [itemDrafts, setItemDrafts] = useState(itemEditor.items)
   const [discount, setDiscount] = useState(itemEditor.discount)
   // 마트처럼 여러 카테고리가 섞이는 가맹점을 한 카테고리로 묶지 않도록, 영수증을 한 번이라도 쓴 내역은 자동 분류를 묻지 않는다.
-  const [hasUsedReceipt, setHasUsedReceipt] = useState(!!receiptFile || !!transaction?.receiptItems)
+  const [hasUsedReceipt, setHasUsedReceipt] = useState(!!receiptFiles || !!transaction?.receiptItems)
   const [openedPicker, setOpenedPicker] = useState<string | null>(null)
   const amountInputRef = useRef<HTMLInputElement>(null)
 
@@ -190,14 +194,14 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
     : []
 
   // + 메뉴에서 영수증 사진을 고르고 들어오면 바로 읽는다. 새로고침·뒤로가기로 다시 읽지 않게 기록에서 사진을 지운다.
-  const isReceiptFileHandled = useRef(false)
+  const areReceiptFilesHandled = useRef(false)
   useEffect(() => {
-    if (!receiptFile || isReceiptFileHandled.current) return
-    isReceiptFileHandled.current = true
+    if (!receiptFiles || areReceiptFilesHandled.current) return
+    areReceiptFilesHandled.current = true
     navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null })
-    handleReceiptFile(receiptFile)
+    handleReceiptFiles(receiptFiles)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [receiptFile])
+  }, [receiptFiles])
 
   const update = (patch: Partial<TransactionInput>) => setDraft(previous => ({ ...previous, ...patch }))
 
@@ -254,10 +258,10 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
   // 읽는 중에 그만두면 늦게 온 결과가 입력을 덮어쓰지 않도록, 마지막으로 보낸 요청만 반영한다.
   const receiptRequest = useRef(0)
 
-  const handleReceiptFile = async (file: File) => {
+  const handleReceiptFiles = async (files: File[]) => {
     const request = ++receiptRequest.current
     setHasUsedReceipt(true)
-    setReceipt({ status: 'reading', file })
+    setReceipt({ status: 'reading', files })
     try {
       const settings = getSettings()
       if (!settings.endpoint) throw new Error('구글 시트와 연결돼야 영수증을 읽을 수 있어요.')
@@ -265,18 +269,19 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
       const names = (await db.categories.orderBy('order').toArray())
         .filter(category => category.kind === draft.kind && !category.excluded && category.name !== UNCATEGORIZED)
         .map(category => category.name)
-      const result = await analyzeReceipt(settings, { image: await toJpegBase64(file), mimeType: 'image/jpeg', categories: names })
+      const images = await Promise.all(files.map(toJpegBase64))
+      const receipts = await analyzeReceipts(settings, { images, mimeType: 'image/jpeg', categories: names })
       if (request !== receiptRequest.current) return
-      const itemSum = result.items.reduce((sum, item) => sum + item.amount, 0)
-      if (editsItems || amount === null || amount === 0) setAmountText(String(result.total || itemSum))
+      const result = mergeReceipts(receipts)
+      if (editsItems || amount === null || amount === 0) setAmountText(String(result.total))
       if (!draft.merchant.trim() && result.merchant) update({ merchant: result.merchant })
       // 알림으로 들어온 내역은 이미 결제 시각이 맞아서, 손으로 새로 쓰는 내역에만 영수증 일시를 채운다.
       const paidAt = receiptPaidAt(result.paidAt, draft.occurredAt)
       if (!transaction && draft.source === '수동' && paidAt) update({ occurredAt: paidAt })
-      setReceipt({ status: 'done', total: result.total || itemSum, items: result.items })
+      setReceipt({ status: 'done', photoCount: files.length, total: result.total, items: result.items, parts: result.parts })
     } catch (caught) {
       if (request !== receiptRequest.current) return
-      setReceipt({ status: 'error', file, message: toReceiptErrorMessage(caught) })
+      setReceipt({ status: 'error', files, message: toReceiptErrorMessage(caught) })
     }
   }
 
@@ -347,8 +352,9 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
       {receipt && receipt.status !== 'done' && (
         <ReceiptLoading
           key={receipt.status}
+          count={receipt.files.length}
           errorMessage={receipt.status === 'error' ? receipt.message : undefined}
-          onRetry={() => handleReceiptFile(receipt.file)}
+          onRetry={() => handleReceiptFiles(receipt.files)}
           onCancel={handleReceiptCancel}
         />
       )}
@@ -356,7 +362,7 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
       <main className="page-content tx-form">
         {canUseReceipt && (
           <div className="tx-receipt-action">
-            <ReceiptPicker hasReceipt={receipt?.status === 'done'} onPick={handleReceiptFile} onClear={() => setReceipt(null)} />
+            <ReceiptPicker hasReceipt={receipt?.status === 'done'} onPick={handleReceiptFiles} onClear={() => setReceipt(null)} />
           </div>
         )}
 
@@ -553,7 +559,7 @@ function TransactionForm({ initial, transaction, captureKey, receiptFile }: Tran
 
 type ReceiptPickerProps = {
   hasReceipt: boolean
-  onPick: (file: File) => void
+  onPick: (files: File[]) => void
   onClear: () => void
 }
 
@@ -596,11 +602,18 @@ function ReceiptPanel({ receipt, groups, amount, categories, onMove }: ReceiptPa
   if (groups.length === 0) return <FieldHint tone="error">금액을 입력하면 영수증대로 나눠요.</FieldHint>
 
   const isAdjusted = amount !== null && amount !== receipt.total
+  const isMerged = receipt.parts.length > 1
 
   return (
     <div className="receipt-panel">
       <p className="receipt-status">
         {groups.length === 1 ? `품목이 모두 ${withCopula(groups[0].category)}` : `영수증에서 ${groups.length}개로 나눴어요`}
+        {!isMerged && receipt.photoCount > 1 && <small>사진 {receipt.photoCount}장을 영수증 하나로 합쳤어요</small>}
+        {isMerged && (
+          <small>
+            영수증 {receipt.parts.length}개 합산 · {receipt.parts.map(part => `${part.merchant || '영수증'} ${formatWon(part.total)}`).join(' + ')}
+          </small>
+        )}
         {isAdjusted && <small>영수증 합계 {formatWon(receipt.total)}을 결제 금액에 맞춰 나눴어요</small>}
       </p>
       <ul className="receipt-groups">

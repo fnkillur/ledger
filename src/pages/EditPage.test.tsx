@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/database'
 import { DEFAULT_CATEGORIES } from '../domain/defaultCategories'
 import { UNCATEGORIZED, type Transaction } from '../domain/types'
-import { analyzeReceipt } from '../sync/api'
+import { analyzeReceipts } from '../sync/api'
 import { saveSettings } from '../sync/settings'
 import EditPage from './EditPage'
 
-vi.mock('../sync/api', () => ({ analyzeReceipt: vi.fn() }))
+vi.mock('../sync/api', () => ({ analyzeReceipts: vi.fn() }))
 vi.mock('../utils/image', () => ({ toJpegBase64: vi.fn(async () => 'aW1hZ2U=') }))
 
 let container: HTMLDivElement
@@ -81,7 +81,7 @@ beforeEach(async () => {
   await Promise.all(db.tables.map(table => table.clear()))
   await db.categories.bulkPut(DEFAULT_CATEGORIES)
   saveSettings({ endpoint: 'https://script.google.com/macros/s/x/exec', token: 'test-token-1234567890', defaultPerson: '쿠리만쥬' })
-  vi.mocked(analyzeReceipt).mockResolvedValue({ merchant: '롯데마트', total: 20470, items: [{ name: '호박고구마', amount: 20470, category: '식재료' }] })
+  vi.mocked(analyzeReceipts).mockResolvedValue([{ merchant: '롯데마트', total: 20470, items: [{ name: '호박고구마', amount: 20470, category: '식재료' }] }])
   container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -98,7 +98,7 @@ describe('영수증으로 나누기', () => {
     const receiptFile = new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' })
     await act(async () =>
       root.render(
-        <MemoryRouter initialEntries={[{ pathname: '/tx/new', state: { receiptFile } }]}>
+        <MemoryRouter initialEntries={[{ pathname: '/tx/new', state: { receiptFiles: [receiptFile] } }]}>
           <Routes>
             <Route path="/tx/new" element={<EditPage />} />
           </Routes>
@@ -107,18 +107,18 @@ describe('영수증으로 나누기', () => {
     )
     await wait()
 
-    expect(analyzeReceipt).toHaveBeenCalledTimes(1)
-    const { categories } = vi.mocked(analyzeReceipt).mock.calls[0][1]
+    expect(analyzeReceipts).toHaveBeenCalledTimes(1)
+    const { categories } = vi.mocked(analyzeReceipts).mock.calls[0][1]
     expect(categories).toContain('식재료')
     expect(categories).not.toContain(UNCATEGORIZED)
     expect(container.textContent).not.toContain('카테고리 목록이 없어요')
   })
   it('영수증에 결제 날짜·시각이 있으면 새로 쓰는 내역의 날짜에 채운다', async () => {
-    vi.mocked(analyzeReceipt).mockResolvedValue({ merchant: '롯데마트', total: 20470, paidAt: '2026-11-10T18:42', items: [{ name: '호박고구마', amount: 20470, category: '식재료' }] })
+    vi.mocked(analyzeReceipts).mockResolvedValue([{ merchant: '롯데마트', total: 20470, paidAt: '2026-11-10T18:42', items: [{ name: '호박고구마', amount: 20470, category: '식재료' }] }])
     const receiptFile = new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' })
     await act(async () =>
       root.render(
-        <MemoryRouter initialEntries={[{ pathname: '/tx/new', state: { receiptFile } }]}>
+        <MemoryRouter initialEntries={[{ pathname: '/tx/new', state: { receiptFiles: [receiptFile] } }]}>
           <Routes>
             <Route path="/tx/new" element={<EditPage />} />
           </Routes>
@@ -132,17 +132,53 @@ describe('영수증으로 나누기', () => {
   })
 })
 
+describe('영수증 여러 장', () => {
+  const jpeg = (name: string) => new File(['jpeg'], name, { type: 'image/jpeg' })
+  const mart = { merchant: '롯데마트', total: 5000, paidAt: '2026-11-10T18:42', items: [{ name: '두부', amount: 5000, category: '식재료' }] }
+  const store = { merchant: '이마트', total: 3000, paidAt: '2026-11-09T10:00', items: [{ name: '계란', amount: 3000, category: '식재료' }] }
+
+  const renderReceipts = () => renderAt({ pathname: '/tx/new', state: { receiptFiles: [jpeg('a.jpg'), jpeg('b.jpg')] } })
+
+  it('사진을 한 번에 함께 보내고, 서로 다른 영수증은 합산해 저장한다', async () => {
+    vi.mocked(analyzeReceipts).mockResolvedValue([mart, store])
+    await renderReceipts()
+
+    expect(analyzeReceipts).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(analyzeReceipts).mock.calls[0][1].images).toHaveLength(2)
+    expect(container.querySelector('.receipt-status')?.textContent).toContain('영수증 2개 합산 · 롯데마트 5,000원 + 이마트 3,000원')
+    await clickSave()
+
+    const saved = await db.transactions.toArray()
+    expect(saved).toHaveLength(1)
+    expect(saved[0]).toMatchObject({
+      merchant: '롯데마트 외 1곳',
+      amount: 8000,
+      category: '식재료',
+      receiptItems: [{ name: '두부', amount: 5000 }, { name: '계란', amount: 3000 }],
+    })
+  })
+
+  it('한 영수증을 나눠 찍은 사진이면 하나로 합쳤다고 알린다', async () => {
+    vi.mocked(analyzeReceipts).mockResolvedValue([mart])
+    await renderReceipts()
+
+    expect(container.querySelector('.receipt-status')?.textContent).toContain('사진 2장을 영수증 하나로 합쳤어요')
+    await clickSave()
+    expect(await db.transactions.toArray()).toMatchObject([{ merchant: '롯데마트', amount: 5000 }])
+  })
+})
+
 describe('식재료 영수증 품목', () => {
   it('영수증으로 나눠 저장하면 식재료 묶음에만 품목과 영수증 금액을 남긴다', async () => {
-    vi.mocked(analyzeReceipt).mockResolvedValue({
+    vi.mocked(analyzeReceipts).mockResolvedValue([{
       merchant: '롯데마트',
       total: 5000,
       items: [
         { name: '호박고구마', amount: 3000, quantity: 2, category: '식재료' },
         { name: '키친타월', amount: 2000, quantity: 1, category: '편의점·마트·잡화' },
       ],
-    })
-    await renderAt({ pathname: '/tx/new', state: { receiptFile: new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' }) } })
+    }])
+    await renderAt({ pathname: '/tx/new', state: { receiptFiles: [new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' })] } })
 
     await clickSave()
 
@@ -152,7 +188,7 @@ describe('식재료 영수증 품목', () => {
   })
 
   it('영수증의 할인 줄은 금액에는 반영하고 식재료 품목에서는 뺀다', async () => {
-    vi.mocked(analyzeReceipt).mockResolvedValue({
+    vi.mocked(analyzeReceipts).mockResolvedValue([{
       merchant: '롯데마트',
       total: 4000,
       items: [
@@ -160,8 +196,8 @@ describe('식재료 영수증 품목', () => {
         { name: '행사할인', amount: -1000, quantity: 1, category: '식재료' },
         { name: '키친타월', amount: 2000, quantity: 1, category: '편의점·마트·잡화' },
       ],
-    })
-    await renderAt({ pathname: '/tx/new', state: { receiptFile: new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' }) } })
+    }])
+    await renderAt({ pathname: '/tx/new', state: { receiptFiles: [new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' })] } })
 
     await clickSave()
 
@@ -257,8 +293,8 @@ describe('자동 분류·지난 내역 바꾸기', () => {
   })
 
   it('영수증 읽기에 실패해 직접 고르더라도 자동 분류를 묻지 않는다', async () => {
-    vi.mocked(analyzeReceipt).mockRejectedValue(new Error('영수증을 읽지 못했어요.'))
-    await renderAt({ pathname: '/tx/new', state: { receiptFile: new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' }) } })
+    vi.mocked(analyzeReceipts).mockRejectedValue(new Error('영수증을 읽지 못했어요.'))
+    await renderAt({ pathname: '/tx/new', state: { receiptFiles: [new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' })] } })
     await act(async () => ([...document.querySelectorAll('button')].find(button => button.textContent === '직접 입력하기') as HTMLButtonElement).click())
     await typeInto('가맹점·내용', '스타벅스')
     await pickCategory('식재료')
@@ -267,8 +303,8 @@ describe('자동 분류·지난 내역 바꾸기', () => {
   })
 
   it('영수증을 읽는 동안 입력 화면을 가리는 로딩 화면을 띄운다', async () => {
-    vi.mocked(analyzeReceipt).mockReturnValue(new Promise(() => {}))
-    await renderAt({ pathname: '/tx/new', state: { receiptFile: new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' }) } })
+    vi.mocked(analyzeReceipts).mockReturnValue(new Promise(() => {}))
+    await renderAt({ pathname: '/tx/new', state: { receiptFiles: [new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' })] } })
 
     const loading = document.querySelector('[role="dialog"][aria-label="영수증 읽는 중"]')
     expect(loading?.querySelector('video')).not.toBeNull()
@@ -276,15 +312,15 @@ describe('자동 분류·지난 내역 바꾸기', () => {
   })
 
   it('읽기에 실패하면 같은 사진으로 다시 시도할 수 있다', async () => {
-    vi.mocked(analyzeReceipt).mockRejectedValueOnce(new Error('영수증을 읽지 못했어요. (503 UNAVAILABLE This model is currently experiencing high demand.)'))
-    await renderAt({ pathname: '/tx/new', state: { receiptFile: new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' }) } })
+    vi.mocked(analyzeReceipts).mockRejectedValueOnce(new Error('영수증을 읽지 못했어요. (503 UNAVAILABLE This model is currently experiencing high demand.)'))
+    await renderAt({ pathname: '/tx/new', state: { receiptFiles: [new File(['jpeg'], 'receipt.jpg', { type: 'image/jpeg' })] } })
 
     const failed = document.querySelector('[role="dialog"][aria-label="영수증 읽기 실패"]')
     expect(failed?.textContent).toContain('영수증 분석 서버가 붐벼요')
     await act(async () => ([...document.querySelectorAll('button')].find(button => button.textContent === '다시 시도') as HTMLButtonElement).click())
     await wait()
 
-    expect(analyzeReceipt).toHaveBeenCalledTimes(2)
+    expect(analyzeReceipts).toHaveBeenCalledTimes(2)
     expect(document.querySelector('[role="dialog"][aria-label^="영수증 읽"]')).toBeNull()
     expect(container.querySelector('.receipt-panel')?.textContent).toContain('호박고구마')
   })

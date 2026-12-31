@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { useBackHandler } from '../navigation/back'
 
 type ReceiptSourceSheetProps = {
-  onPick: (file: File) => void
+  onPick: (files: File[]) => void
   onClose: () => void
 }
 
@@ -13,11 +13,11 @@ function ReceiptSourceSheet({ onPick, onClose }: ReceiptSourceSheetProps) {
   useBackHandler(onClose)
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
+    const files = [...(event.target.files ?? [])]
     event.target.value = ''
-    if (!file) return
+    if (files.length === 0) return
     onClose()
-    onPick(file)
+    onPick(files)
   }
 
   return createPortal(
@@ -32,10 +32,10 @@ function ReceiptSourceSheet({ onPick, onClose }: ReceiptSourceSheetProps) {
             <span>지금 바로 찍기</span>
           </label>
           <label className="receipt-source-option">
-            <input type="file" accept="image/*" hidden onChange={handleChange} />
+            <input type="file" accept="image/*" multiple hidden onChange={handleChange} />
             <ImagesIcon size={32} weight="duotone" aria-hidden="true" />
             <strong>갤러리</strong>
-            <span>찍어 둔 사진 고르기</span>
+            <span>여러 장이면 합쳐서 기록</span>
           </label>
         </div>
       </div>

@@ -1,6 +1,8 @@
 import type { ReceiptLine } from './types'
 
-export type ReceiptItem = { name: string; amount: number; quantity?: number; category: string }
+// paid는 그 영수증의 할인까지 반영해 실제로 낸 금액. 여러 장을 합칠 때 한 장의 할인이 다른 장 품목에 번지지 않게 한다.
+export type ReceiptItem = { name: string; amount: number; quantity?: number; category: string; paid?: number }
+export type ReadReceipt = { merchant: string; total: number; paidAt?: string; items: ReceiptItem[] }
 export type ReceiptGroup = { category: string; amount: number; items: ReceiptItem[] }
 
 const MEMO_ITEM_COUNT = 3
@@ -10,9 +12,11 @@ export const purchasedItems = <T extends { amount: number }>(items: T[]) => item
 // 장바구니 물가를 보려고 식재료 품목만 남긴다.
 export const GROCERY_CATEGORY = '식재료'
 
+const paidOf = (item: ReceiptItem) => item.paid ?? item.amount
+
 // 품목을 카테고리별로 묶고, 결제 금액을 품목 금액 비율대로 나눈다. 반올림 차이는 가장 큰 묶음에 붙인다.
 export const groupReceipt = (items: ReceiptItem[], total: number): ReceiptGroup[] => {
-  const itemSum = items.reduce((sum, item) => sum + item.amount, 0)
+  const itemSum = items.reduce((sum, item) => sum + paidOf(item), 0)
   if (itemSum <= 0 || total <= 0) return []
 
   const byCategory = new Map<string, ReceiptItem[]>()
@@ -20,7 +24,7 @@ export const groupReceipt = (items: ReceiptItem[], total: number): ReceiptGroup[
 
   const groups = [...byCategory.entries()]
     .map(([category, groupItems]) => {
-      const groupSum = groupItems.reduce((sum, item) => sum + item.amount, 0)
+      const groupSum = groupItems.reduce((sum, item) => sum + paidOf(item), 0)
       return { category, items: groupItems, amount: Math.round((groupSum * total) / itemSum) }
     })
     .filter(group => group.amount > 0)
@@ -53,6 +57,30 @@ export const receiptPaidAt = (paidAt: string | undefined, fallback: string) => {
   const date = new Date(year, month - 1, day, hour, minute)
   if (date.getMonth() !== month - 1 || date.getDate() !== day || hour > 23 || minute > 59) return null
   return date.toISOString()
+}
+
+const mergedMerchant = (receipts: ReadReceipt[]) => {
+  const merchants = [...new Set(receipts.map(receipt => receipt.merchant.trim()).filter(Boolean))]
+  if (merchants.length <= 1) return merchants[0] ?? ''
+  return `${merchants[0]} 외 ${merchants.length - 1}곳`
+}
+
+// 영수증 여러 장을 한 장처럼 합친다. 날짜가 서로 다르면 가장 늦은 결제 일시를 쓴다.
+export const mergeReceipts = (receipts: ReadReceipt[]) => {
+  const parts = receipts.map(({ merchant, total, items }) => {
+    const itemSum = items.reduce((sum, item) => sum + item.amount, 0)
+    const paidTotal = total || itemSum
+    const paidRatio = itemSum > 0 ? paidTotal / itemSum : 1
+    return { merchant: merchant.trim(), total: paidTotal, items: items.map(item => ({ ...item, paid: item.amount * paidRatio })) }
+  })
+  const paidAts = receipts.map(receipt => receipt.paidAt ?? '').filter(paidAt => PAID_AT.test(paidAt))
+  return {
+    merchant: mergedMerchant(receipts),
+    total: parts.reduce((sum, part) => sum + part.total, 0),
+    paidAt: paidAts.sort().at(-1),
+    items: parts.flatMap(part => part.items),
+    parts: parts.map(({ merchant, total }) => ({ merchant, total })),
+  }
 }
 
 export const receiptLinesOf = (group: ReceiptGroup): ReceiptLine[] =>

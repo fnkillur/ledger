@@ -7,10 +7,14 @@ const GEMINI_RETRYABLE_CODES = [429, 500, 503, 504]
 
 function analyzeReceipt_(body) {
   if (typeof GEMINI_API_KEY === 'undefined') throw new Error('영수증 분석 키가 설정되지 않았어요.')
-  const image = String(body.image || '')
-  if (!image) throw new Error('영수증 사진이 없어요.')
+  const images = (body.images || [body.image]).map(image => String(image || '')).filter(Boolean)
+  if (images.length === 0) throw new Error('영수증 사진이 없어요.')
   const categories = (body.categories || []).map(String).filter(Boolean)
   if (categories.length === 0) throw new Error('카테고리 목록이 없어요.')
+
+  const isMultiple = images.length > 1
+  const prompt = isMultiple ? [receiptPrompt_(categories), multiplePhotosPrompt_(images.length)].join('\n') : receiptPrompt_(categories)
+  const schema = isMultiple ? receiptsSchema_(categories) : receiptSchema_(categories)
 
   const request = (model, thinking) =>
     UrlFetchApp.fetch(`${GEMINI_API}/models/${model}:generateContent`, {
@@ -19,8 +23,8 @@ function analyzeReceipt_(body) {
       headers: { 'x-goog-api-key': GEMINI_API_KEY },
       muteHttpExceptions: true,
       payload: JSON.stringify({
-        contents: [{ parts: [{ inline_data: { mime_type: body.mimeType || 'image/jpeg', data: image } }, { text: receiptPrompt_(categories) }] }],
-        generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: receiptSchema_(categories), ...thinking },
+        contents: [{ parts: [...images.map(data => ({ inline_data: { mime_type: body.mimeType || 'image/jpeg', data } })), { text: prompt }] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: schema, ...thinking },
       }),
     })
   // 기본값으로 두면 오래 생각하느라 느려져서, 생각을 줄인다. 모델이 그 설정을 모르면 설정 없이 한 번 더 보낸다.
@@ -38,7 +42,14 @@ function analyzeReceipt_(body) {
   const result = JSON.parse(response.getContentText())
   const text = result.candidates && result.candidates[0] && result.candidates[0].content.parts.map(part => part.text || '').join('')
   if (!text) throw new Error('영수증에서 품목을 찾지 못했어요.')
-  const receipt = JSON.parse(text)
+  const parsed = JSON.parse(text)
+  const receipts = (isMultiple ? parsed.receipts || [] : [parsed]).map(receipt => toReceipt_(receipt, categories)).filter(receipt => receipt.items.length > 0)
+  if (receipts.length === 0) throw new Error('영수증에서 품목을 찾지 못했어요.')
+  // 사진을 한 장만 보내는 화면은 receipt를 읽는다.
+  return { receipt: receipts[0], receipts }
+}
+
+function toReceipt_(receipt, categories) {
   const items = (receipt.items || [])
     .map(item => ({
       name: String(item.name || '').trim(),
@@ -48,8 +59,7 @@ function analyzeReceipt_(body) {
     }))
     .filter(item => item.name && item.amount !== 0)
     .map(item => (categories.includes(item.category) ? item : { ...item, category: categories[0] }))
-  if (items.length === 0) throw new Error('영수증에서 품목을 찾지 못했어요.')
-  return { receipt: { merchant: String(receipt.merchant || '').trim(), total: Math.round(Number(receipt.total) || 0), paidAt: String(receipt.paidAt || '').trim(), items } }
+  return { merchant: String(receipt.merchant || '').trim(), total: Math.round(Number(receipt.total) || 0), paidAt: String(receipt.paidAt || '').trim(), items }
 }
 
 // 실행 기록에서는 웹 앱 로그를 볼 수 없어서, 앱 화면에 이유를 짧게 보여준다. 키는 응답에 들어 있지 않다.
@@ -76,6 +86,22 @@ function receiptPrompt_(categories) {
     'merchant는 가게 이름, total은 카드로 실제 결제한 합계예요. 품목 이름은 영수증에 적힌 그대로 짧게 써 주세요.',
     'paidAt은 영수증에 찍힌 결제 일시를 YYYY-MM-DDTHH:mm(24시간)으로, 시각이 없으면 YYYY-MM-DD로 써 주세요. 날짜가 안 보이면 빈 문자열로 둬요.',
   ].join('\n')
+}
+
+// 긴 영수증을 나눠 찍으면 겹쳐 찍힌 줄이 두 번 더해지므로, 사진을 함께 보고 영수증 단위로 묶게 한다.
+function multiplePhotosPrompt_(count) {
+  return [
+    `사진이 ${count}장이에요. 긴 영수증 한 장을 여러 번 나눠 찍은 사진이 섞여 있을 수 있어요. receipts에는 사진이 아니라 실제 영수증마다 하나씩 넣어 주세요.`,
+    '- 품목 번호나 품목이 이어지거나, 한 사진의 아래쪽 줄이 다른 사진의 위쪽 줄과 겹치면 같은 영수증이에요. 가게 이름·날짜·합계가 한 사진에만 있어도 하나로 합쳐요.',
+    '- 같은 영수증을 합칠 때 겹쳐 찍힌 줄은 한 번만 넣어요. 사진 끝에서 잘린 품목은 다른 사진에서 온전한 줄을 찾아 써요.',
+    '- 한 영수증 안에 따로 찍힌 같은 상품 두 줄(품목 번호가 다름)은 실제로 두 번 산 것이라 둘 다 넣어요.',
+    '- 가게, 결제 일시, 합계가 서로 다른 영수증은 합치지 말고 따로 넣어요.',
+    '- total은 그 영수증에 적힌 합계를 그대로 쓰고, 어느 사진에도 합계가 안 보이면 0으로 둬요.',
+  ].join('\n')
+}
+
+function receiptsSchema_(categories) {
+  return { type: 'OBJECT', properties: { receipts: { type: 'ARRAY', items: receiptSchema_(categories) } }, required: ['receipts'] }
 }
 
 function receiptSchema_(categories) {

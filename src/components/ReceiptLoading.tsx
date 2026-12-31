@@ -9,13 +9,14 @@ export const CANCEL_OFFER_DELAY_MS = 8000
 const toSentences = (message: string) => message.split(/(?<=[.!?])\s+/).filter(Boolean)
 
 type ReceiptLoadingProps = {
+  count?: number
   errorMessage?: string
   onRetry: () => void
   onCancel: () => void
 }
 
 // 영수증을 읽는 동안 입력 화면을 가려서, 결과가 채워지기 전에 다른 값을 고치지 않게 한다.
-function ReceiptLoading({ errorMessage, onRetry, onCancel }: ReceiptLoadingProps) {
+function ReceiptLoading({ count = 1, errorMessage, onRetry, onCancel }: ReceiptLoadingProps) {
   useBackHandler(onCancel)
 
   const [isSlow, setIsSlow] = useState(false)
@@ -68,7 +69,7 @@ function ReceiptLoading({ errorMessage, onRetry, onCancel }: ReceiptLoadingProps
           </>
         ) : (
           <>
-            <h2 className="receipt-loading-title">영수증을 읽고 있어요</h2>
+            <h2 className="receipt-loading-title">{count > 1 ? `영수증 ${count}장을 읽고 있어요` : '영수증을 읽고 있어요'}</h2>
             <p className="receipt-loading-message">
               품목을 카테고리별로 나누는 중이에요.
               <br />

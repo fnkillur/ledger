@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupReceipt, itemLinesOf, moveReceiptItem, receiptLinesOf, receiptMemo, receiptPaidAt } from './receipt'
+import { groupReceipt, itemLinesOf, mergeReceipts, moveReceiptItem, receiptLinesOf, receiptMemo, receiptPaidAt } from './receipt'
 
 const items = [
   { name: '양파', amount: 3980, category: '식재료' },
@@ -83,5 +83,27 @@ describe('itemLinesOf', () => {
         { name: '파', quantity: '', amount: '' },
       ]),
     ).toEqual([{ name: '두부', amount: 2000 }, { name: '계란', amount: 13000, quantity: 2 }])
+  })
+})
+
+describe('mergeReceipts', () => {
+  const mart = { merchant: '롯데마트', total: 8000, paidAt: '2026-11-10T18:42', items: [{ name: '두부', amount: 10000, category: '식재료' }] }
+  const daiso = { merchant: '다이소', total: 5000, paidAt: '2026-11-09', items: [{ name: '수세미', amount: 5000, category: '생활' }] }
+
+  it('금액을 더하고, 가게가 다르면 몇 곳인지 적고, 가장 늦은 일시를 쓴다', () => {
+    expect(mergeReceipts([mart, daiso])).toMatchObject({ merchant: '롯데마트 외 1곳', total: 13000, paidAt: '2026-11-10T18:42' })
+    expect(mergeReceipts([mart, mart]).merchant).toBe('롯데마트')
+  })
+
+  it('한 영수증의 할인은 그 영수증 품목에만 반영한다', () => {
+    const merged = mergeReceipts([mart, daiso])
+    expect(groupReceipt(merged.items, merged.total).map(group => [group.category, group.amount])).toEqual([
+      ['식재료', 8000],
+      ['생활', 5000],
+    ])
+  })
+
+  it('합계를 못 읽은 영수증은 품목 합계로 더한다', () => {
+    expect(mergeReceipts([{ ...mart, total: 0 }, daiso]).total).toBe(15000)
   })
 })

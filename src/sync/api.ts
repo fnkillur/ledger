@@ -61,13 +61,14 @@ export const push = async (
 
 export type ReceiptResult = { merchant: string; total: number; paidAt?: string; items: { name: string; amount: number; quantity?: number; category: string }[] }
 
-export const analyzeReceipt = async (settings: Settings, payload: { image: string; mimeType: string; categories: string[] }) => {
-  const result = await unwrap<{ receipt: ReceiptResult }>(
+// 여러 장이면 함께 보내서, 한 영수증을 나눠 찍은 사진은 겹친 품목을 빼고 하나로 묶어 받는다.
+export const analyzeReceipts = async (settings: Settings, { images, ...payload }: { images: string[]; mimeType: string; categories: string[] }) => {
+  const result = await unwrap<{ receipt: ReceiptResult; receipts?: ReceiptResult[] }>(
     await fetch(settings.endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ token: settings.token, action: 'receipt', ...payload }),
+      body: JSON.stringify({ token: settings.token, action: 'receipt', ...payload, ...(images.length > 1 ? { images } : { image: images[0] }) }),
     }),
   )
-  return result.receipt
+  return result.receipts ?? [result.receipt]
 }
